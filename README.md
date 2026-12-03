@@ -1,6 +1,6 @@
 # LibrusNotifier
 
-Aplikacja konsolowa (.NET 10), która okresowo sprawdza Librus Synergia z konta rodzica i ucznia, zapisuje dane w SQLite
+Aplikacja konsolowa (.NET 11), która okresowo sprawdza Librus Synergia z konta rodzica i ucznia, zapisuje dane w SQLite
 i wysyła e-mailem (Gmail) powiadomienia o nowościach. Wymagania opisuje [SPECYFIKACJA.md](SPECYFIKACJA.md).
 
 ## Budowanie i testy
@@ -10,7 +10,7 @@ dotnet build
 dotnet test
 ```
 
-Publikacja (wymaga zainstalowanego środowiska .NET 10 na maszynie docelowej; z `--self-contained true` nie jest ono potrzebne):
+Publikacja (wymaga zainstalowanego środowiska .NET 11 na maszynie docelowej; z `--self-contained true` nie jest ono potrzebne):
 
 ```sh
 dotnet publish src/LibrusNotifier -c Release -r linux-arm64 --self-contained false -o publish/linux-arm64

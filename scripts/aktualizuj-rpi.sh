@@ -74,10 +74,10 @@ info "Katalog aplikacji: $APP_DIR"
 [[ -f "$APP_DIR/librus_config.txt" ]] || warn "W $APP_DIR nie ma librus_config.txt - aplikacja nie wystartuje bez konfiguracji."
 
 if command -v dotnet > /dev/null 2>&1; then
-    dotnet --list-runtimes 2> /dev/null | grep -q '^Microsoft\.NETCore\.App 10\.' \
-        || warn "Nie widzę środowiska .NET 10 (Microsoft.NETCore.App) - build wymaga go na maszynie docelowej."
+    dotnet --list-runtimes 2> /dev/null | grep -q '^Microsoft\.NETCore\.App 11\.' \
+        || warn "Nie widzę środowiska .NET 11 (Microsoft.NETCore.App) - build wymaga go na maszynie docelowej."
 else
-    warn "Nie znaleziono polecenia dotnet - build wymaga środowiska .NET 10 na maszynie docelowej."
+    warn "Nie znaleziono polecenia dotnet - build wymaga środowiska .NET 11 na maszynie docelowej."
 fi
 
 # ---------- 1. Archiwum z nową wersją (przed zatrzymaniem aplikacji, żeby przerwa była jak najkrótsza) ----------

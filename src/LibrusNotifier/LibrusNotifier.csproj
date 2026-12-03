@@ -22,13 +22,13 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseLocalLibrusApixNet)' != 'true'">
-    <PackageReference Include="LibrusApixNet" Version="1.6.0" />
+    <PackageReference Include="LibrusApixNet" Version="1.6.1" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="MailKit" Version="5.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

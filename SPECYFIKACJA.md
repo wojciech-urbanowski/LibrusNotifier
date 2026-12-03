@@ -10,8 +10,8 @@ LibrusNotifier to aplikacja konsolowa, która okresowo pobiera informacje o uczn
 
 ## 2. Platformy i zależności
 
-- **Środowisko:** .NET 10, aplikacja konsolowa.
-- **Platformy podstawowe:** Windows x64 (`win-x64`) i Raspberry Pi OS 64-bit na Raspberry Pi 4 (`linux-arm64`). Kod nie powinien blokować uruchomienia na innych architekturach wspieranych przez .NET 10 i zależności; wariant 32-bitowy (`linux-arm`) wymaga osobnego sprawdzenia zależności.
+- **Środowisko:** .NET 11, aplikacja konsolowa.
+- **Platformy podstawowe:** Windows x64 (`win-x64`) i Raspberry Pi OS 64-bit na Raspberry Pi 4 (`linux-arm64`). Kod nie powinien blokować uruchomienia na innych architekturach wspieranych przez .NET 11 i zależności; wariant 32-bitowy (`linux-arm`) wymaga osobnego sprawdzenia zależności.
 - **Librus:** pakiet NuGet [LibrusApixNet](https://www.nuget.org/packages/LibrusApixNet/) (port `librus-apix`). Lokalne repozytorium `D:\Wojtek\DEV\NET\LibrusApixNet` służy tylko jako materiał pomocniczy; aplikacja używa pakietu NuGet.
 - **Baza danych:** SQLite przez Entity Framework Core.
 - **Poczta:** MailKit, konto Gmail.
