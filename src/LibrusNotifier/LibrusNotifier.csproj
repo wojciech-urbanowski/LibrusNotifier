@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseLocalLibrusApixNet)' != 'true'">
-    <PackageReference Include="LibrusApixNet" Version="1.6.1" />
+    <PackageReference Include="LibrusApixNet" Version="1.6.2" />
   </ItemGroup>
 
   <ItemGroup>
