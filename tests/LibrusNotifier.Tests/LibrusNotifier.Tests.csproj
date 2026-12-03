@@ -19,6 +19,15 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- TYMCZASOWO: xunit.v3 4.0.3 wciąga Microsoft.Testing.* 2.5.2, oznaczone na NuGecie jako przestarzałe ("Legacy").
+       Gdy nowsze xunit.v3 samo wymaga >= 2.5.3, tę grupę można usunąć. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Testing.Platform" Version="2.5.3" />
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" Version="2.5.3" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
