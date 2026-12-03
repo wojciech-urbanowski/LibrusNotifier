@@ -54,12 +54,10 @@ public sealed class DatabaseVacuumTests : IDisposable
 
         var report = DatabaseVacuum.RunIfDue(new DateOnly(2026, 11, 16), _db.FilePath, _log);
 
-        Assert.NotNull(report);
-        Assert.True(report.Succeeded);
-        Assert.Null(report.Error);
-        Assert.Equal(new FileInfo(_db.FilePath).Length, report.SizeAfter);
-        Assert.True(report.SizeAfter < report.SizeBefore);
-        Assert.Equal(report.SizeBefore - report.SizeAfter, report.Freed);
+        var done = Assert.IsType<VacuumDone>(report?.Value);
+        Assert.Equal(new FileInfo(_db.FilePath).Length, done.SizeAfter);
+        Assert.True(done.SizeAfter < done.SizeBefore);
+        Assert.Equal(done.SizeBefore - done.SizeAfter, done.Freed);
         await using var check = _db.Create();
         Assert.Equal(10, await check.Elements.CountAsync());
         Assert.Contains(_log.Messages(LogLevel.Info), m => m.StartsWith("Vacuum bazy:"));
@@ -72,9 +70,7 @@ public sealed class DatabaseVacuumTests : IDisposable
 
         var report = DatabaseVacuum.RunIfDue(new DateOnly(2026, 11, 16), missing, _log);
 
-        Assert.NotNull(report);
-        Assert.False(report.Succeeded);
-        Assert.Equal("brak pliku bazy", report.Error);
+        Assert.Equal("brak pliku bazy", Assert.IsType<VacuumFailed>(report?.Value).Error);
         Assert.False(File.Exists(missing));
     }
 
@@ -85,10 +81,7 @@ public sealed class DatabaseVacuumTests : IDisposable
 
         var report = DatabaseVacuum.RunIfDue(new DateOnly(2026, 11, 16), _db.FilePath, _log);
 
-        Assert.NotNull(report);
-        Assert.False(report.Succeeded);
-        Assert.False(string.IsNullOrWhiteSpace(report.Error));
-        Assert.Equal(4096, report.SizeBefore);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<VacuumFailed>(report?.Value).Error));
         Assert.Contains(_log.Messages(LogLevel.Error), m => m.StartsWith("Vacuum bazy nie powiódł się:"));
     }
 
@@ -109,7 +102,7 @@ public sealed class DatabaseVacuumTests : IDisposable
     [Fact]
     public void DailySummaryEndsWithVacuumReportSeparatedByBlankLine()
     {
-        var report = new VacuumReport(new DateOnly(2026, 11, 16), true, 1310720, 1048576, TimeSpan.FromMilliseconds(420));
+        var report = new VacuumDone(new DateOnly(2026, 11, 16), 1310720, 1048576, TimeSpan.FromMilliseconds(420));
 
         var lines = SummaryLines(report);
 
@@ -123,7 +116,7 @@ public sealed class DatabaseVacuumTests : IDisposable
     {
         var stats = Stats();
         stats.RecordProblem(new LogEntry(new DateTime(2026, 11, 16, 10, 0, 0), LogLevel.Warning, "Coś ostrzega"));
-        var report = new VacuumReport(new DateOnly(2026, 11, 16), true, 1000, 1000, TimeSpan.Zero);
+        var report = new VacuumDone(new DateOnly(2026, 11, 16), 1000, 1000, TimeSpan.Zero);
 
         var lines = SummaryLines(report, stats);
 
@@ -135,7 +128,7 @@ public sealed class DatabaseVacuumTests : IDisposable
     [Fact]
     public void DailySummaryReportsFailedVacuumWithFirstLineOfError()
     {
-        var report = new VacuumReport(new DateOnly(2026, 11, 16), false, 2048, 2048, TimeSpan.FromSeconds(30), "database is locked\nszczegóły");
+        var report = new VacuumFailed(new DateOnly(2026, 11, 16), "database is locked\nszczegóły");
 
         var lines = SummaryLines(report);
 

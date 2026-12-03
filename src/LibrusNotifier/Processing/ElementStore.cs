@@ -5,13 +5,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LibrusNotifier.Processing;
 
-/// <param name="Baseline">Pierwsze pobranie listy modułu z tego konta: dane zapisane bez powiadomień.</param>
-/// <param name="Created">Nowe elementy z powiadomieniem (puste przy zapisie początkowym).</param>
+/// <summary>Pierwsze pobranie listy modułu z tego konta: dane zapisane bez powiadomień.</summary>
+public sealed record BaselineSaved(int ListCount);
+
+/// <param name="Created">Nowe elementy z powiadomieniem.</param>
 /// <param name="NewForStudent">Elementy, które dopiero teraz okazały się widoczne na koncie ucznia (powiadomienie dla ucznia).</param>
-public sealed record ApplyResult(bool Baseline, int ListCount, IReadOnlyList<(ElementEntity Element, ObservedItem Item)> Created, int NewForStudent)
+public sealed record ItemsApplied(int ListCount, IReadOnlyList<(ElementEntity Element, ObservedItem Item)> Created, int NewForStudent)
 {
     public int NewCount => Created.Count;
 }
+
+/// <summary>Wynik porównania pobranej listy z bazą (<see cref="ElementStore.ApplyAsync"/>).</summary>
+public union ApplyResult(BaselineSaved, ItemsApplied);
 
 /// <summary>
 /// Porównuje pobraną listę z bazą. Element o nowym kluczu jest nowością (także edycja w Librusie), zniknięcie z listy jest ignorowane.
@@ -76,7 +81,7 @@ public sealed class ElementStore(NotifierDbContext db, Clock clock, bool student
         if (fetch is null) db.Baselines.Add(new BaselineEntity { Account = account, Module = module, CompletedUtc = now, LastFetchUtc = now });
         else fetch.LastFetchUtc = now;
         await db.SaveChangesAsync(ct);
-        return new ApplyResult(baseline, items.Count, created, newForStudent);
+        return baseline ? new BaselineSaved(items.Count) : new ItemsApplied(items.Count, created, newForStudent);
     }
 
     public async Task SaveDetailsAsync(ElementEntity element, IReadOnlyList<Field> details, CancellationToken ct)

@@ -34,32 +34,27 @@ public static partial class MailTemplates
     public static string FooterText => $"Wiadomość wysłana automatycznie przez LibrusNotifier {App.Version}.";
 
     /// <param name="calendar">Kalendarz szkolny do pogrubiania dat po dniach wolnych; bez niego liczą się tylko weekendy i święta.</param>
-    /// <param name="kind">Rodzaj powiadomienia: nowy element, zmiana terminu (element zastąpił zniknięty) albo usunięcie.</param>
-    /// <param name="related">Zmiana terminu: poprzedni element. Usunięcie: element, na który wpis prawdopodobnie przeniesiono (albo <c>null</c>).</param>
-    /// <param name="detectedUtc">Kiedy wykryto zdarzenie; domyślnie pierwsze zobaczenie elementu.</param>
-    /// <param name="subjectGrades">Nowa ocena: oceny z tego samego przedmiotu do raportu pod treścią (<see cref="GradeHistory.ForSubject"/>);
-    /// bez nich mail nie ma raportu.</param>
+    /// <param name="change">Nowy element, zmiana terminu albo usunięcie; domyślnie nowy element bez raportu ocen.</param>
     public static OutgoingMail ForElement(ElementEntity element, IReadOnlyList<string> to, Clock clock, SchoolCalendar? calendar = null,
-        NotificationKind kind = NotificationKind.New, ElementEntity? related = null, DateTime? detectedUtc = null,
-        IReadOnlyList<ElementEntity>? subjectGrades = null)
+        ElementChange? change = null)
     {
+        var actual = change ?? new NewElement();
         var elementFields = FieldJson.Deserialize(element.DataJson);
         var details = FieldJson.Deserialize(element.DetailsJson);
         var dates = new DateAnnotator(clock, calendar);
         string F(string label) => elementFields.FirstOrDefault(f => f.Label == label)?.Value ?? "";
-        if (kind == NotificationKind.Moved && related is null) kind = NotificationKind.New;
-        var lead = LeadFields(element, kind, related).ToList();
+        var lead = LeadFields(element, actual).ToList();
 
-        var subject = SubjectPrefix + Join(kind switch
+        var subject = SubjectPrefix + Join(actual switch
         {
-            NotificationKind.Moved => MovedParts(element, related!, F),
-            NotificationKind.Removed => RemovedParts(element, related, F),
-            _ => NewParts(element, F)
+            NewElement => NewParts(element, F),
+            MovedElement moved => MovedParts(element, moved.Previous, F),
+            RemovedElement removed => RemovedParts(element, removed.PossiblyMovedTo, F)
         });
-        var report = element.Type == ElementTypes.Grade && kind == NotificationKind.New && subjectGrades is not null
+        var report = element.Type == ElementTypes.Grade && actual is NewElement { SubjectGrades: { } subjectGrades }
             ? GradeReport.Build(element, subjectGrades)
             : null;
-        return Build(element, to, dates, clock, lead, elementFields, details, subject, kind, detectedUtc, report);
+        return Build(element, to, dates, clock, lead, elementFields, details, subject, actual, report);
     }
 
     private static IEnumerable<string> NewParts(ElementEntity element, Func<string, string> F) =>
@@ -81,16 +76,22 @@ public static partial class MailTemplates
     /// <param name="lead">Pola na początku maila o zmianie terminu lub usunięciu (<see cref="LeadFields"/>).</param>
     /// <param name="elementFields">Pola samego elementu.</param>
     private static OutgoingMail Build(ElementEntity element, IReadOnlyList<string> to, DateAnnotator dates, Clock clock, IReadOnlyList<Field> lead,
-        IReadOnlyList<Field> elementFields, IReadOnlyList<Field> details, string subject, NotificationKind kind, DateTime? detectedUtc, GradeReport? report)
+        IReadOnlyList<Field> elementFields, IReadOnlyList<Field> details, string subject, ElementChange change, GradeReport? report)
     {
+        var detectedUtc = change switch
+        {
+            NewElement => element.FirstSeenUtc,
+            MovedElement moved => moved.DetectedUtc,
+            RemovedElement removed => removed.DetectedUtc
+        };
         var fields = lead.Concat(elementFields).ToList();
         var extra = details.Where(d => !fields.Any(f => f.Label == d.Label && f.Value == d.Value)).ToList();
         var note = extra.Count == 0 && element.Type is ElementTypes.Message && element.DetailsJson is null
             ? "(Treść niedostępna - sprawdź w Librusie)"
             : null;
         var visibility = Visibility(element);
-        var detected = $"{clock.ToLocal(new DateTimeOffset(detectedUtc ?? element.FirstSeenUtc, TimeSpan.Zero)):yyyy-MM-dd HH:mm}";
-        var typeName = TypeName(element.Type, kind);
+        var detected = $"{clock.ToLocal(new DateTimeOffset(detectedUtc, TimeSpan.Zero)):yyyy-MM-dd HH:mm}";
+        var typeName = TypeName(element.Type, change);
 
         var body = new StringBuilder();
         body.AppendLine(typeName).AppendLine();
@@ -120,16 +121,18 @@ public static partial class MailTemplates
     }
 
     /// <summary>Pola na początku maila o zmianie terminu lub usunięciu (przed polami samego elementu).</summary>
-    private static IEnumerable<Field> LeadFields(ElementEntity element, NotificationKind kind, ElementEntity? related)
+    private static IEnumerable<Field> LeadFields(ElementEntity element, ElementChange change)
     {
-        switch (kind)
+        switch (change)
         {
-            case NotificationKind.Moved:
-                yield return new Field("Zmiana terminu", $"z {When(related!, withLesson: true)} na {When(element, withLesson: true)}");
+            case NewElement:
                 break;
-            case NotificationKind.Removed:
+            case MovedElement moved:
+                yield return new Field("Zmiana terminu", $"z {When(moved.Previous, withLesson: true)} na {When(element, withLesson: true)}");
+                break;
+            case RemovedElement removed:
                 yield return new Field("Status", "usunięty z Librusa (zniknął z listy)");
-                if (related is not null) yield return new Field("Możliwe przeniesienie", $"na {When(related, withLesson: true)}");
+                if (removed.PossiblyMovedTo is { } movedTo) yield return new Field("Możliwe przeniesienie", $"na {When(movedTo, withLesson: true)}");
                 break;
         }
     }
@@ -162,17 +165,17 @@ public static partial class MailTemplates
         return main.Append(hint);
     }
 
-    public static string TypeName(string type, NotificationKind kind) => kind switch
+    public static string TypeName(string type, ElementChange change) => change switch
     {
-        NotificationKind.Moved => type == ElementTypes.Homework ? "Zmiana terminu zadania domowego" : "Zmiana terminu w terminarzu",
-        NotificationKind.Removed => type switch
+        NewElement => TypeName(type),
+        MovedElement => type == ElementTypes.Homework ? "Zmiana terminu zadania domowego" : "Zmiana terminu w terminarzu",
+        RemovedElement => type switch
         {
             ElementTypes.ScheduleEvent => "Usunięto z terminarza",
             ElementTypes.TimetableChange => "Usunięto zmianę w planie lekcji",
             ElementTypes.Homework => "Usunięto zadanie domowe",
             _ => "Usunięto element"
-        },
-        _ => TypeName(type)
+        }
     };
 
     public static string TypeName(string type) => type switch

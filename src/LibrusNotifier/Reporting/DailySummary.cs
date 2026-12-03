@@ -50,7 +50,7 @@ public static class DailySummary
         var warnings = stats.Problems.Where(p => p.Level == LogLevel.Warning).ToList();
         AppendProblems(body, "Błędy", errors);
         AppendProblems(body, "Ostrzeżenia", warnings);
-        if (vacuum is not null) AppendVacuum(body, vacuum);
+        if (vacuum is { } report) AppendVacuum(body, report);
 
         var subject = $"{AdminReporter.SubjectPrefix}Podsumowanie dnia {stats.Day:yyyy-MM-dd}" +
             (errors.Count > 0 ? $" - błędy: {errors.Sum(e => e.Count)}" : "");
@@ -63,18 +63,16 @@ public static class DailySummary
         if (!body.ToString().EndsWith(separator, StringComparison.Ordinal)) body.AppendLine();
 
         var title = $"Vacuum bazy (dzień roku {vacuum.Day.DayOfYear})";
-        if (vacuum.Succeeded)
+        body.AppendLine(vacuum switch
         {
-            var change = vacuum.Freed >= 0 ? $"zwolniono {ByteSize.Format(vacuum.Freed)}" : $"powiększono o {ByteSize.Format(-vacuum.Freed)}";
-            body.AppendLine($"{title}: wykonano w {vacuum.DurationText}; rozmiar bazy {ByteSize.Format(vacuum.SizeBefore)} → " +
-                $"{ByteSize.Format(vacuum.SizeAfter)} ({change})");
-        }
-        else
-        {
-            var error = (vacuum.Error ?? "nieznany błąd").Split('\n')[0].TrimEnd();
-            body.AppendLine($"{title}: nie powiódł się - {error}");
-        }
+            VacuumDone done => $"{title}: wykonano w {done.DurationText}; rozmiar bazy {ByteSize.Format(done.SizeBefore)} → " +
+                $"{ByteSize.Format(done.SizeAfter)} ({SizeChange(done.Freed)})",
+            VacuumFailed failed => $"{title}: nie powiódł się - {failed.Error.Split('\n')[0].TrimEnd()}"
+        });
     }
+
+    private static string SizeChange(long freed) =>
+        freed >= 0 ? $"zwolniono {ByteSize.Format(freed)}" : $"powiększono o {ByteSize.Format(-freed)}";
 
     private static void AppendProblems(StringBuilder body, string title, IReadOnlyList<ProblemSummary> problems)
     {

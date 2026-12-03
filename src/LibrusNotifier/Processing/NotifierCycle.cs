@@ -154,7 +154,8 @@ public sealed class NotifierCycle
                 var result = await store.ApplyAsync(account.Account, module, ElementKeys.Assign(items), ct);
                 LogResult(name, module, result);
 
-                foreach (var (element, item) in result.Created.Where(c => account.HasDetails(c.Item)))
+                var created = result is ItemsApplied applied ? applied.Created : [];
+                foreach (var (element, item) in created.Where(c => account.HasDetails(c.Item)))
                 {
                     var detailsRelogin = await account.EnsureSessionAsync(ct);
                     if (detailsRelogin is not null)
@@ -187,16 +188,19 @@ public sealed class NotifierCycle
 
     private void LogResult(string accountName, ModuleKind module, ApplyResult result)
     {
-        if (result.Baseline)
+        switch (result)
         {
-            _stats.RecordBaseline(result.ListCount);
-            _log.Info($"Konto {accountName}, {module.DisplayName()}: {result.ListCount} na liście - zapis początkowy bez powiadomień.");
-            return;
+            case BaselineSaved baseline:
+                _stats.RecordBaseline(baseline.ListCount);
+                _log.Info($"Konto {accountName}, {module.DisplayName()}: {baseline.ListCount} na liście - zapis początkowy bez powiadomień.");
+                break;
+            case ItemsApplied applied:
+                foreach (var group in applied.Created.GroupBy(c => c.Element.Type))
+                    _stats.RecordNewElements(group.Key, group.Count());
+                _log.Info($"Konto {accountName}, {module.DisplayName()}: {applied.ListCount} na liście, nowych {applied.NewCount}" +
+                    (applied.NewForStudent > 0 ? $", nowo widocznych dla ucznia {applied.NewForStudent}" : "") + ".");
+                break;
         }
-        foreach (var group in result.Created.GroupBy(c => c.Element.Type))
-            _stats.RecordNewElements(group.Key, group.Count());
-        _log.Info($"Konto {accountName}, {module.DisplayName()}: {result.ListCount} na liście, nowych {result.NewCount}" +
-            (result.NewForStudent > 0 ? $", nowo widocznych dla ucznia {result.NewForStudent}" : "") + ".");
     }
 
     private static (string Category, bool LibrusError) Classify(Exception e) => e switch
