@@ -688,7 +688,7 @@ public sealed class DigestServiceTests : IDisposable
         Assert.Equal(1, stats.Snapshot().DigestsSent[RecipientGroup.Parents]);
         Assert.Equal(1, stats.Snapshot().DigestsSent[RecipientGroup.Student]);
         using var db = _db.Create();
-        Assert.Equal(2, await db.DigestLogs.CountAsync());
+        Assert.Equal(2, await db.DigestLogs.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -902,7 +902,7 @@ public sealed class DigestServiceTests : IDisposable
         Assert.DoesNotContain(_mail.Sent, m => m.Subject.Contains("Odprawa poranna"));
         Assert.Contains(_log.Messages(LogLevel.Info), m => m.Contains("pominięte") && m.Contains("poranne") && m.Contains("popołudniowe"));
         using var db = _db.Create();
-        Assert.Equal([DigestKind.Afternoon, DigestKind.Afternoon], await db.DigestLogs.Select(d => d.Kind).ToListAsync());
+        Assert.Equal([DigestKind.Afternoon, DigestKind.Afternoon], await db.DigestLogs.Select(d => d.Kind).ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1113,7 +1113,7 @@ public sealed class DigestServiceTests : IDisposable
         Assert.Contains("Fizyka", parent.Body);
         Assert.DoesNotContain(h.Mail.Sent, m => m.Subject.Contains("Odprawa poranna"));
         using var after = h.Db.Create();
-        Assert.Equal(2, await after.DigestLogs.CountAsync());
+        Assert.Equal(2, await after.DigestLogs.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -1171,8 +1171,8 @@ public sealed class DigestPersistenceTests
         await h.PingAsync(fullReview: true);
 
         await using var db = h.Db.Create();
-        var fetched = await db.Baselines.SingleAsync(b => b.Account == AccountKind.Parent && b.Module == ModuleKind.Schedule);
-        var element = await db.Elements.SingleAsync(e => e.Type == ElementTypes.ScheduleEvent);
+        var fetched = await db.Baselines.SingleAsync(b => b.Account == AccountKind.Parent && b.Module == ModuleKind.Schedule, TestContext.Current.CancellationToken);
+        var element = await db.Elements.SingleAsync(e => e.Type == ElementTypes.ScheduleEvent, TestContext.Current.CancellationToken);
         Assert.Equal(h.Clock.UtcNow.UtcDateTime, fetched.LastFetchUtc);
         Assert.Equal(fetched.LastFetchUtc, element.LastSeenUtc);
         Assert.True(fetched.LastFetchUtc > fetched.CompletedUtc);

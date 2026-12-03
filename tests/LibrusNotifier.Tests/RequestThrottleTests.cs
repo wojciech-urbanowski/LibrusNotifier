@@ -202,7 +202,7 @@ public sealed class RequestThrottleTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => throttle.AcquireAsync(cancel.Token));
 
         clock.Advance(TimeSpan.FromSeconds(9));
-        using var slot = await throttle.AcquireAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        using var slot = await throttle.AcquireAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(TimeSpan.Zero, slot.Waited);
     }
 

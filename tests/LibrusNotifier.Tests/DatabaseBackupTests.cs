@@ -37,7 +37,7 @@ public sealed class DatabaseBackupTests : IDisposable
         await using (var db = _db.Create())
         {
             db.Elements.Add(new ElementEntity { Type = "ocena", Key = "k1", DataJson = "{}", FirstSeenUtc = DateTime.UtcNow, LastSeenUtc = DateTime.UtcNow });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         Assert.True(Run());
@@ -45,7 +45,7 @@ public sealed class DatabaseBackupTests : IDisposable
         var path = BackupPath("librus-2026-11-12_1430.db");
         Assert.Equal(path, Directory.EnumerateFiles(BackupDirectory).Single());
         await using var backup = NotifierDbContext.Create(path);
-        Assert.Equal("k1", (await backup.Elements.SingleAsync()).Key);
+        Assert.Equal("k1", (await backup.Elements.SingleAsync(TestContext.Current.CancellationToken)).Key);
         Assert.Contains(_log.Messages(LogLevel.Info), m => m.Contains("librus-2026-11-12_1430.db"));
     }
 

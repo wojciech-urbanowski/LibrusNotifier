@@ -21,9 +21,9 @@ public sealed class NotifierCycleTests
         Assert.Empty(h.Mail.Sent);
         Assert.Empty(h.Parent.DetailRequests.Concat(h.Student.DetailRequests));
         await using var db = h.Db.Create();
-        Assert.Equal(2, await db.Elements.CountAsync());
-        Assert.Equal(0, await db.Notifications.CountAsync());
-        Assert.Equal(KindNames.AllModules.Count * 2, await db.Baselines.CountAsync());
+        Assert.Equal(2, await db.Elements.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await db.Notifications.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(KindNames.AllModules.Count * 2, await db.Baselines.CountAsync(TestContext.Current.CancellationToken));
         Assert.Equal(KindNames.AllModules, h.Parent.Fetched.Order());
     }
 
@@ -263,7 +263,7 @@ public sealed class NotifierCycleTests
 
         Assert.Equal("[Librus] Nowa ocena: Historia - 4", Assert.Single(h.Mail.Sent).Subject);
         await using var db = h.Db.Create();
-        Assert.Equal(2, await db.Elements.CountAsync());
+        Assert.Equal(2, await db.Elements.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -436,7 +436,7 @@ public sealed class NotifierCycleTests
         Assert.Single(h.AdminMails);
         await using (var db = h.Db.Create())
         {
-            var pending = await db.Notifications.Where(n => n.Status == NotificationStatus.Pending).ToListAsync();
+            var pending = await db.Notifications.Where(n => n.Status == NotificationStatus.Pending).ToListAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, pending.Count);
             Assert.Equal(2, pending.Sum(n => n.Attempts));
         }
@@ -445,7 +445,7 @@ public sealed class NotifierCycleTests
         await h.PingAsync();
         Assert.Equal(2, h.ParentMails.Count);
         await using var check = h.Db.Create();
-        Assert.All(await check.Notifications.ToListAsync(), n => Assert.Equal(NotificationStatus.Sent, n.Status));
+        Assert.All(await check.Notifications.ToListAsync(TestContext.Current.CancellationToken), n => Assert.Equal(NotificationStatus.Sent, n.Status));
     }
 
     [Fact]
@@ -460,7 +460,7 @@ public sealed class NotifierCycleTests
 
         Assert.Single(h.Mail.Sent);
         await using var db = h.Db.Create();
-        Assert.Equal(RecipientGroup.Parents, (await db.Notifications.SingleAsync()).Group);
+        Assert.Equal(RecipientGroup.Parents, (await db.Notifications.SingleAsync(TestContext.Current.CancellationToken)).Group);
     }
 
     [Fact]
@@ -478,7 +478,7 @@ public sealed class NotifierCycleTests
         Assert.Empty(h.ParentMails);
         Assert.Empty(h.StudentMails);
         await using var db = h.Db.Create();
-        Assert.Equal(KindNames.AllModules.Count * 2, await db.Baselines.CountAsync());
+        Assert.Equal(KindNames.AllModules.Count * 2, await db.Baselines.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

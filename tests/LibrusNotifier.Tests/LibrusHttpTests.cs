@@ -208,11 +208,11 @@ public sealed class LibrusHttpTests
             new DailyStats(clock.Today, clock.Now), guard, new SessionActivity(clock, TimeSpan.FromMinutes(9)), Throttles.None(clock),
             TestBrowser.Profile));
 
-        (await client.GetAsync("https://school.test/ok")).Dispose();
+        (await client.GetAsync("https://school.test/ok", TestContext.Current.CancellationToken)).Dispose();
         using var forbidden = new HttpRequestMessage(HttpMethod.Get, "https://school.test/zakazane");
         forbidden.Headers.TryAddWithoutValidation("Cookie", "DZIENNIKSID=tajne1; SDZIENNIKSID=tajne2");
-        (await client.SendAsync(forbidden)).Dispose();
-        (await client.GetAsync("https://api.test/")).Dispose();
+        (await client.SendAsync(forbidden, TestContext.Current.CancellationToken)).Dispose();
+        (await client.GetAsync("https://api.test/", TestContext.Current.CancellationToken)).Dispose();
 
         var lines = log.Messages().ToList();
         Assert.Contains(lines, l => l.StartsWith("HTTP rodzic GET school.test/ok -> 200 ") && l.Contains(", ustawia: DZIENNIKSID, SDZIENNIKSID"));
@@ -235,10 +235,10 @@ public sealed class LibrusHttpTests
         // Biblioteka klienta Librusa dodaje własny User-Agent do nagłówków domyślnych, więc handler widzi go już na żądaniu.
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Biblioteka/1.0");
 
-        (await client.GetAsync("https://school.test/a")).Dispose();
+        (await client.GetAsync("https://school.test/a", TestContext.Current.CancellationToken)).Dispose();
         using var own = new HttpRequestMessage(HttpMethod.Get, "https://school.test/b");
         own.Headers.UserAgent.ParseAdd("Wlasny/2.0");
-        (await client.SendAsync(own)).Dispose();
+        (await client.SendAsync(own, TestContext.Current.CancellationToken)).Dispose();
 
         foreach (var request in inner.Requests)
         {
@@ -335,7 +335,7 @@ public sealed class LibrusHttpTests
 
         activity.LoggedIn();
         s.Clock.Advance(TimeSpan.FromMinutes(5));
-        (await client.GetAsync("https://school.test/x")).Dispose();
+        (await client.GetAsync("https://school.test/x", TestContext.Current.CancellationToken)).Dispose();
         s.Clock.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromTicks(1));
 
         Assert.Equal(expiredAfterwards, activity.IsExpired);
@@ -402,8 +402,8 @@ public sealed class LibrusHttpTests
             new DailyStats(clock.Today, clock.Now), guard, new SessionActivity(clock, TimeSpan.FromMinutes(9)), Throttles.None(clock),
             TestBrowser.Profile));
 
-        (await client.PostAsync("https://school.test/a", new FormUrlEncodedContent([new("x", "1")]))).Dispose();
-        (await client.PostAsync("https://school.test/c", new FormUrlEncodedContent([new("y", "2")]))).Dispose();
+        (await client.PostAsync("https://school.test/a", new FormUrlEncodedContent([new("x", "1")]), TestContext.Current.CancellationToken)).Dispose();
+        (await client.PostAsync("https://school.test/c", new FormUrlEncodedContent([new("y", "2")]), TestContext.Current.CancellationToken)).Dispose();
 
         Assert.Equal(HttpMethod.Get, inner.Requests[1].Method);
         Assert.Equal("", inner.Requests[1].Body);

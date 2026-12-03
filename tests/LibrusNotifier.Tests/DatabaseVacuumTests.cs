@@ -48,8 +48,8 @@ public sealed class DatabaseVacuumTests : IDisposable
                 FirstSeenUtc = DateTime.UtcNow,
                 LastSeenUtc = DateTime.UtcNow
             }));
-            await db.SaveChangesAsync();
-            await db.Elements.Where(e => e.Id > 10).ExecuteDeleteAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await db.Elements.Where(e => e.Id > 10).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
         }
 
         var report = DatabaseVacuum.RunIfDue(new DateOnly(2026, 11, 16), _db.FilePath, _log);
@@ -59,7 +59,7 @@ public sealed class DatabaseVacuumTests : IDisposable
         Assert.True(done.SizeAfter < done.SizeBefore);
         Assert.Equal(done.SizeBefore - done.SizeAfter, done.Freed);
         await using var check = _db.Create();
-        Assert.Equal(10, await check.Elements.CountAsync());
+        Assert.Equal(10, await check.Elements.CountAsync(TestContext.Current.CancellationToken));
         Assert.Contains(_log.Messages(LogLevel.Info), m => m.StartsWith("Vacuum bazy:"));
     }
 
