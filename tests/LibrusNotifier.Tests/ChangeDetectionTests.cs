@@ -502,13 +502,15 @@ public sealed class ChangeMailTemplateTests
     private static ElementEntity Test(string date, string lesson = "4") =>
         DigestElements.Schedule(date, "Sprawdzian", "Język niemiecki", lesson, "Selwesiuk Jolanta", "Test 2");
 
-    private static OutgoingMail Mail(ElementEntity element, NotificationKind kind, ElementEntity? related = null) =>
-        MailTemplates.ForElement(element, ["rodzic@example.com"], Clock, null, kind, related, new DateTime(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc));
+    private static readonly DateTime Detected = new(2026, 11, 12, 9, 0, 0, DateTimeKind.Utc);
+
+    private static OutgoingMail Mail(ElementEntity element, ElementChange change) =>
+        MailTemplates.ForElement(element, ["rodzic@example.com"], Clock, change: change);
 
     [Fact]
     public void MovedMailNamesBothDatesAndKeepsElementFields()
     {
-        var mail = Mail(Test("2026-11-20", "5"), NotificationKind.Moved, Test("2026-11-17"));
+        var mail = Mail(Test("2026-11-20", "5"), new MovedElement(Test("2026-11-17"), Detected));
 
         Assert.Equal("[Librus] Zmiana terminu: Sprawdzian - Język niemiecki, z 2026-11-17 (wtorek, za 5 dni) na 2026-11-20 (piątek, za 8 dni)", mail.Subject);
         Assert.StartsWith("Zmiana terminu w terminarzu", mail.Body);
@@ -521,13 +523,13 @@ public sealed class ChangeMailTemplateTests
     [Fact]
     public void RemovedMailSaysItWasRemovedAndMentionsPossibleMove()
     {
-        var plain = Mail(Test("2026-11-17"), NotificationKind.Removed);
+        var plain = Mail(Test("2026-11-17"), new RemovedElement(null, Detected));
         Assert.Equal("[Librus] Usunięto z terminarza: Sprawdzian - Język niemiecki, 2026-11-17 (wtorek, za 5 dni)", plain.Subject);
         Assert.StartsWith("Usunięto z terminarza", plain.Body);
         Assert.Contains("Status: usunięty z Librusa (zniknął z listy)", plain.Body);
         Assert.DoesNotContain("Możliwe przeniesienie", plain.Body);
 
-        var hinted = Mail(Test("2026-11-17"), NotificationKind.Removed, Test("2026-11-20", "5"));
+        var hinted = Mail(Test("2026-11-17"), new RemovedElement(Test("2026-11-20", "5"), Detected));
         Assert.Equal("[Librus] Usunięto z terminarza: Sprawdzian - Język niemiecki, 2026-11-17 (wtorek, za 5 dni) - możliwe przeniesienie na 2026-11-20 (piątek, za 8 dni)", hinted.Subject);
         Assert.Contains("Możliwe przeniesienie: na 2026-11-20 (piątek, za 8 dni), lekcja 5", hinted.Body);
     }
@@ -535,22 +537,22 @@ public sealed class ChangeMailTemplateTests
     [Fact]
     public void RemovedMailsCoverTimetableChangesAndHomework()
     {
-        var substitution = Mail(DigestElements.Timetable("2026-11-13", "zastępstwo", "1", "Język polski"), NotificationKind.Removed);
+        var substitution = Mail(DigestElements.Timetable("2026-11-13", "zastępstwo", "1", "Język polski"), new RemovedElement(null, Detected));
         Assert.Equal("[Librus] Usunięto zmianę w planie lekcji: 2026-11-13 (piątek, jutro), lekcja 1 - zastępstwo", substitution.Subject);
         Assert.StartsWith("Usunięto zmianę w planie lekcji", substitution.Body);
 
-        var homework = Mail(DigestElements.Homework("2026-11-16", "Matematyka", "Zadania 1-5"), NotificationKind.Removed);
+        var homework = Mail(DigestElements.Homework("2026-11-16", "Matematyka", "Zadania 1-5"), new RemovedElement(null, Detected));
         Assert.Equal("[Librus] Usunięto zadanie domowe: Matematyka - Zadania 1-5, termin 2026-11-16 (poniedziałek, za 4 dni)", homework.Subject);
 
-        var allDay = Mail(DigestElements.Schedule("2026-11-27", "Dzień wolny: SP 33", "Dzień wolny: SP 33"), NotificationKind.Removed);
+        var allDay = Mail(DigestElements.Schedule("2026-11-27", "Dzień wolny: SP 33", "Dzień wolny: SP 33"), new RemovedElement(null, Detected));
         Assert.Equal("[Librus] Usunięto z terminarza: Dzień wolny: SP 33, 2026-11-27 (piątek, za 15 dni)", allDay.Subject);
     }
 
     [Fact]
     public void MovedHomeworkMailNamesTheDeadlines()
     {
-        var mail = Mail(DigestElements.Homework("2026-11-18", "Matematyka", "Zadania 1-5"), NotificationKind.Moved,
-            DigestElements.Homework("2026-11-16", "Matematyka", "Zadania 1-5"));
+        var mail = Mail(DigestElements.Homework("2026-11-18", "Matematyka", "Zadania 1-5"),
+            new MovedElement(DigestElements.Homework("2026-11-16", "Matematyka", "Zadania 1-5"), Detected));
         Assert.Equal("[Librus] Zmiana terminu zadania domowego: Matematyka - Zadania 1-5, z 2026-11-16 (poniedziałek, za 4 dni) na 2026-11-18 (środa, za 6 dni)", mail.Subject);
         Assert.StartsWith("Zmiana terminu zadania domowego", mail.Body);
     }
@@ -558,8 +560,26 @@ public sealed class ChangeMailTemplateTests
     [Fact]
     public void MovedWithoutPreviousElementFallsBackToNewEntryMail()
     {
-        var mail = Mail(Test("2026-11-20", "5"), NotificationKind.Moved);
-        Assert.StartsWith("[Librus] Terminarz: Sprawdzian", mail.Subject);
+        var notification = new NotificationEntity { Kind = NotificationKind.Moved, RelatedElementId = 7, CreatedUtc = Detected };
+
+        var change = NotificationDispatcher.ChangeFor(notification, related: null, subjectGrades: null);
+
+        Assert.IsType<NewElement>(change.Value);
+        Assert.StartsWith("[Librus] Terminarz: Sprawdzian", Mail(Test("2026-11-20", "5"), change).Subject);
+    }
+
+    [Fact]
+    public void StoredNotificationsBecomeMatchingChanges()
+    {
+        var previous = Test("2026-11-17");
+
+        var moved = NotificationDispatcher.ChangeFor(new NotificationEntity { Kind = NotificationKind.Moved, CreatedUtc = Detected }, previous, null);
+        var removed = NotificationDispatcher.ChangeFor(new NotificationEntity { Kind = NotificationKind.Removed, CreatedUtc = Detected }, null, null);
+        var added = NotificationDispatcher.ChangeFor(new NotificationEntity { Kind = NotificationKind.New, CreatedUtc = Detected }, null, [previous]);
+
+        Assert.Equal(new MovedElement(previous, Detected), moved.Value);
+        Assert.Equal(new RemovedElement(null, Detected), removed.Value);
+        Assert.Same(previous, Assert.Single(Assert.IsType<NewElement>(added.Value).SubjectGrades!));
     }
 
     [Fact]

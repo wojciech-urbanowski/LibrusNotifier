@@ -60,9 +60,8 @@ public sealed class NotificationDispatcher(IMailSender sender, IReadOnlyList<str
                 subjectGrades = GradeHistory.ForSubject(notification.Element, grades, baselines, notification.Group);
             }
 
-            var mail = MailTemplates.ForElement(notification.Element, recipients, clock, calendar, notification.Kind,
-                notification.RelatedElementId is { } relatedId ? related.GetValueOrDefault(relatedId) : null,
-                notification.Kind == NotificationKind.New ? null : notification.CreatedUtc, subjectGrades);
+            var relatedElement = notification.RelatedElementId is { } relatedId ? related.GetValueOrDefault(relatedId) : null;
+            var mail = MailTemplates.ForElement(notification.Element, recipients, clock, calendar, ChangeFor(notification, relatedElement, subjectGrades));
             var group = GroupName(notification.Group);
             try
             {
@@ -95,6 +94,20 @@ public sealed class NotificationDispatcher(IMailSender sender, IReadOnlyList<str
         log.Info($"Powiadomienia: wysłano {sent}, oczekuje {remaining}.");
         return sent;
     }
+
+    /// <summary>
+    /// Zdarzenie do maila z zapisanego powiadomienia. Zmiana terminu, której poprzedniego elementu nie ma już w bazie,
+    /// idzie jako mail o nowym wpisie.
+    /// </summary>
+    /// <param name="related">Element wskazany przez <see cref="NotificationEntity.RelatedElementId"/>, jeśli jest w bazie.</param>
+    /// <param name="subjectGrades">Oceny z przedmiotu do raportu pod nową oceną.</param>
+    internal static ElementChange ChangeFor(NotificationEntity notification, ElementEntity? related, IReadOnlyList<ElementEntity>? subjectGrades) =>
+        notification.Kind switch
+        {
+            NotificationKind.Moved when related is not null => new MovedElement(related, notification.CreatedUtc),
+            NotificationKind.Removed => new RemovedElement(related, notification.CreatedUtc),
+            _ => new NewElement(subjectGrades)
+        };
 
     public static string GroupName(RecipientGroup group) => group == RecipientGroup.Parents ? "rodzice" : "uczeń";
 }

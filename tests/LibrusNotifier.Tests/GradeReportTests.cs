@@ -153,7 +153,7 @@ public sealed class GradeMailTests
             FirstSeenUtc = _clock.UtcNow.UtcDateTime
         };
 
-        var mail = MailTemplates.ForElement(element, Parent, _clock, subjectGrades: [element]);
+        var mail = MailTemplates.ForElement(element, Parent, _clock, change: new NewElement([element]));
 
         Assert.Matches(@"Ocena:</span> <span style=""[^""]*background:#e2e2e2;color:#1f1f1f;font-weight:600;[^""]*"">5</span>", mail.HtmlBody);
         Assert.DoesNotContain("background:#8fe0a1", mail.HtmlBody); // piątka z opisowej nie jest zielona
@@ -310,7 +310,7 @@ public sealed class GradeMailTests
         var current = GradeElement("Matematyka", "5", "2026-11-12");
 
         var mail = Mail(current, GradeElement("Matematyka", "3", "2026-09-20"));
-        var onlyCurrent = MailTemplates.ForElement(current, Parent, _clock, subjectGrades: []);
+        var onlyCurrent = MailTemplates.ForElement(current, Parent, _clock, change: new NewElement([]));
 
         Assert.Contains("(nowa)", mail.HtmlBody);
         Assert.Contains("(nowa)", onlyCurrent.HtmlBody); // pusta lista oznacza „brak innych ocen”, a nie brak raportu
@@ -333,7 +333,7 @@ public sealed class GradeMailTests
     {
         var current = GradeElements.Create("Matematyka", "5", "2027-02-10", semester: "2");
 
-        var mail = MailTemplates.ForElement(current, Parent, _clock, subjectGrades: [current]);
+        var mail = MailTemplates.ForElement(current, Parent, _clock, change: new NewElement([current]));
 
         Assert.Contains("Oceny z przedmiotu Matematyka, semestr 2 (od najnowszej)", mail.HtmlBody);
         Assert.Contains("Oceny z przedmiotu Matematyka, semestr 2 (od najnowszej):", mail.Body);
@@ -344,7 +344,7 @@ public sealed class GradeMailTests
     {
         var current = GradeElements.Create("Matematyka", "5", "2026-11-12", semester: null);
 
-        var mail = MailTemplates.ForElement(current, Parent, _clock, subjectGrades: [current]);
+        var mail = MailTemplates.ForElement(current, Parent, _clock, change: new NewElement([current]));
 
         Assert.Contains("Oceny z przedmiotu Matematyka (od najnowszej)", mail.HtmlBody);
         Assert.DoesNotContain("semestr", mail.HtmlBody!.Split("<h2")[1]);
@@ -355,13 +355,13 @@ public sealed class GradeMailTests
     {
         var current = GradeElement("Matematyka", "5", "2026-11-12");
 
-        var removed = MailTemplates.ForElement(current, Parent, _clock, kind: NotificationKind.Removed, subjectGrades: [current]);
+        var removed = MailTemplates.ForElement(current, Parent, _clock, change: new RemovedElement(null, _clock.UtcNow.UtcDateTime));
 
         Assert.DoesNotContain("Oceny z przedmiotu", removed.HtmlBody);
     }
 
     private OutgoingMail Mail(ElementEntity current, params ElementEntity[] others) =>
-        MailTemplates.ForElement(current, Parent, _clock, subjectGrades: others.Length == 0 ? [current] : others);
+        MailTemplates.ForElement(current, Parent, _clock, change: new NewElement(others.Length == 0 ? [current] : others));
 
     private ElementEntity GradeElement(string subject, string mark, string date, string category = "Sprawdzian", string weight = "3",
         bool counts = true, DateTime? firstSeen = null) => GradeElements.Create(subject, mark, date, category, weight, counts,

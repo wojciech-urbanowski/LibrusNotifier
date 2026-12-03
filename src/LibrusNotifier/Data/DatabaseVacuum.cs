@@ -5,13 +5,26 @@ using Microsoft.Data.Sqlite;
 
 namespace LibrusNotifier.Data;
 
-/// <summary>Wynik vacuum bazy; trafia na koniec podsumowania dnia dla administratorów.</summary>
-public sealed record VacuumReport(DateOnly Day, bool Succeeded, long SizeBefore, long SizeAfter, TimeSpan Duration, string? Error = null)
+/// <summary>Vacuum wykonany.</summary>
+public sealed record VacuumDone(DateOnly Day, long SizeBefore, long SizeAfter, TimeSpan Duration)
 {
     /// <summary>Ile bajtów zwolniono (ujemne, gdy plik urósł).</summary>
     public long Freed => SizeBefore - SizeAfter;
 
     public string DurationText => string.Create(CultureInfo.InvariantCulture, $"{Duration.TotalSeconds:0.##} s");
+}
+
+/// <summary>Vacuum nie powiódł się: brak pliku bazy, błąd SQLite albo dostępu do pliku.</summary>
+public sealed record VacuumFailed(DateOnly Day, string Error);
+
+/// <summary>Wynik vacuum bazy; trafia na koniec podsumowania dnia dla administratorów.</summary>
+public union VacuumReport(VacuumDone, VacuumFailed)
+{
+    public DateOnly Day => this switch
+    {
+        VacuumDone done => done.Day,
+        VacuumFailed failed => failed.Day
+    };
 }
 
 /// <summary>
@@ -34,24 +47,23 @@ public static class DatabaseVacuum
         if (!IsDue(day)) return null;
 
         var started = Stopwatch.GetTimestamp();
-        long before = 0;
         try
         {
             if (!File.Exists(databaseFile))
             {
                 log.Warn("Vacuum bazy pominięty: brak pliku bazy.");
-                return new VacuumReport(day, false, 0, 0, Stopwatch.GetElapsedTime(started), "brak pliku bazy");
+                return new VacuumFailed(day, "brak pliku bazy");
             }
-            before = new FileInfo(databaseFile).Length;
+            var before = new FileInfo(databaseFile).Length;
             Vacuum(databaseFile);
-            var report = new VacuumReport(day, true, before, new FileInfo(databaseFile).Length, Stopwatch.GetElapsedTime(started));
-            log.Info($"Vacuum bazy: {ByteSize.Format(report.SizeBefore)} → {ByteSize.Format(report.SizeAfter)} w {report.DurationText}.");
-            return report;
+            var done = new VacuumDone(day, before, new FileInfo(databaseFile).Length, Stopwatch.GetElapsedTime(started));
+            log.Info($"Vacuum bazy: {ByteSize.Format(done.SizeBefore)} → {ByteSize.Format(done.SizeAfter)} w {done.DurationText}.");
+            return done;
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
             log.Error($"Vacuum bazy nie powiódł się: {e.Message}");
-            return new VacuumReport(day, false, before, before, Stopwatch.GetElapsedTime(started), e.Message);
+            return new VacuumFailed(day, e.Message);
         }
     }
 

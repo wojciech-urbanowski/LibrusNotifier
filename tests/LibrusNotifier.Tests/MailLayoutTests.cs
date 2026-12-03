@@ -18,7 +18,7 @@ public sealed class MailLayoutTests
     // 2026-11-12 to czwartek, więc 2026-11-13 to „piątek, jutro”.
     private readonly FakeClock _clock = new(new DateTime(2026, 11, 12, 10, 0, 0));
 
-    private OutgoingMail Mail(string type, Field[] fields, Field[]? details = null, NotificationKind kind = NotificationKind.New)
+    private OutgoingMail Mail(string type, Field[] fields, Field[]? details = null, ElementChange? change = null)
     {
         var element = new ElementEntity
         {
@@ -30,7 +30,7 @@ public sealed class MailLayoutTests
             VisibleToStudent = true,
             FirstSeenUtc = _clock.UtcNow.UtcDateTime
         };
-        return MailTemplates.ForElement(element, Parent, _clock, kind: kind);
+        return MailTemplates.ForElement(element, Parent, _clock, change: change);
     }
 
     private static Field[] Substitution() =>
@@ -377,7 +377,7 @@ public sealed class MailLayoutTests
     [Fact]
     public void RemovedTimetableChangeShowsStatusLinesAboveTheCard()
     {
-        var html = Html(Mail(ElementTypes.TimetableChange, Substitution(), kind: NotificationKind.Removed));
+        var html = Html(Mail(ElementTypes.TimetableChange, Substitution(), change: new RemovedElement(null, _clock.UtcNow.UtcDateTime)));
 
         var status = html.IndexOf("Status:</span>", StringComparison.Ordinal);
         Assert.True(status > 0 && status < html.IndexOf("<table ", StringComparison.Ordinal));
