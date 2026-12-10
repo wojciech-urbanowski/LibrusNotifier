@@ -4,6 +4,7 @@ using System.Text;
 using LibrusNotifier.Calendar;
 using LibrusNotifier.Configuration;
 using LibrusNotifier.Data;
+using LibrusNotifier.Diagnostics;
 using LibrusNotifier.Digest;
 using LibrusNotifier.Librus;
 using LibrusNotifier.Logging;
@@ -160,15 +161,18 @@ public static class App
             dayInfo = calendar.GetDay(day);
             log.Info($"Dzisiaj ({day:yyyy-MM-dd}): {dayInfo.DisplayName}.");
 
+            // Stan techniczny do stopek maili; rozmiar bazy na starcie (po migracji) to punkt odniesienia dla „+N KB dziś”.
+            var diagnostics = new DiagnosticsCollector(paths, clock, startedLocal, stats, SystemProbe.Current, log);
             var throttle = new RequestThrottle(clock);
             using var parent = new LibrusAccount(AccountKind.Parent, config.Parent, config.IdleLimit, clock, dayGuard, log, stats, throttle, browser);
             using var student = new LibrusAccount(AccountKind.Student, config.Student, config.IdleLimit, clock, dayGuard, log, stats, throttle, browser);
-            var dispatcher = new NotificationDispatcher(sender, config.ParentRecipients, config.StudentRecipients, admin, clock, log, stats, calendar);
+            var dispatcher = new NotificationDispatcher(sender, config.ParentRecipients, config.StudentRecipients, admin, clock, log, stats, calendar,
+                diagnostics);
             var cycle = new NotifierCycle([parent, student], () => NotifierDbContext.Create(paths.DatabaseFile), dispatcher, sender, admin,
                 clock, log, stats, studentNotifications: config.StudentRecipients.Count > 0);
 
             var digest = new DigestService(sender, config.ParentRecipients, config.StudentRecipients, () => NotifierDbContext.Create(paths.DatabaseFile),
-                calendar, clock, log, admin, stats);
+                calendar, clock, log, admin, stats, diagnostics);
             if (options.RunOnce)
             {
                 dayGuard.Check();

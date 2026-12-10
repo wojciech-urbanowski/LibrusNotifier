@@ -22,9 +22,26 @@ public sealed record DailyStatsSnapshot(
     IReadOnlyDictionary<RecipientGroup, int> DigestsSent,
     int MailFailures,
     int AdminMails,
-    IReadOnlyList<ProblemSummary> Problems)
+    IReadOnlyList<ProblemSummary> Problems,
+    int Errors,
+    int Warnings,
+    NotificationDelays NotificationDelays)
 {
     public int TotalRequests => Requests.Values.Sum();
+}
+
+/// <summary>Udane wysyłki powiadomień i ich opóźnienie od wykrycia (pola „Wykryto” w mailu) do wysłania.</summary>
+public sealed record NotificationDelays(int Count, TimeSpan Total, TimeSpan Max)
+{
+    public static readonly NotificationDelays None = new(0, TimeSpan.Zero, TimeSpan.Zero);
+
+    public TimeSpan Average => Count == 0 ? TimeSpan.Zero : Total / Count;
+
+    public NotificationDelays Add(TimeSpan delay)
+    {
+        if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
+        return new NotificationDelays(Count + 1, Total + delay, delay > Max ? delay : Max);
+    }
 }
 
 /// <summary>Statystyki dnia do podsumowania dla administratorów (bezpieczne wątkowo).</summary>
@@ -47,6 +64,9 @@ public sealed class DailyStats(DateOnly day, DateTime startedLocal)
     private int _removedElements;
     private int _mailFailures;
     private int _adminMails;
+    private int _errors;
+    private int _warnings;
+    private NotificationDelays _delays = NotificationDelays.None;
 
     public void Attach(AppLog log) => log.EntryWritten += entry =>
     {
@@ -112,6 +132,12 @@ public sealed class DailyStats(DateOnly day, DateTime startedLocal)
         lock (_gate) _digestsSent[group] = _digestsSent.GetValueOrDefault(group) + 1;
     }
 
+    /// <summary>Udana wysyłka powiadomienia, <paramref name="delay"/> po jego wykryciu (do diagnostyki w stopce zestawień).</summary>
+    public void RecordNotificationDelay(TimeSpan delay)
+    {
+        lock (_gate) _delays = _delays.Add(delay);
+    }
+
     public void RecordAdminMail()
     {
         lock (_gate) _adminMails++;
@@ -121,6 +147,8 @@ public sealed class DailyStats(DateOnly day, DateTime startedLocal)
     {
         lock (_gate)
         {
+            if (entry.Level == LogLevel.Error) _errors++;
+            else if (entry.Level == LogLevel.Warning) _warnings++;
             var index = _problems.FindIndex(p => p.Level == entry.Level && p.Message == entry.Message);
             if (index >= 0) _problems[index] = _problems[index] with { Count = _problems[index].Count + 1 };
             else if (_problems.Count < MaxProblems) _problems.Add(new ProblemSummary(entry.Level, entry.Message, 1, entry.Time));
@@ -135,7 +163,7 @@ public sealed class DailyStats(DateOnly day, DateTime startedLocal)
                 new Dictionary<AccountKind, int>(_requests), new Dictionary<AccountKind, int>(_failedRequests),
                 new Dictionary<AccountKind, int>(_logins), new Dictionary<string, int>(_newElements), _baselineElements, _movedElements, _removedElements,
                 new Dictionary<RecipientGroup, int>(_mailsSent), new Dictionary<RecipientGroup, int>(_digestsSent), _mailFailures, _adminMails,
-                _problems.ToList());
+                _problems.ToList(), _errors, _warnings, _delays);
         }
     }
 }

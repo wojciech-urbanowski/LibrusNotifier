@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using LibrusNotifier.Calendar;
 using LibrusNotifier.Data;
+using LibrusNotifier.Diagnostics;
 using LibrusNotifier.Digest;
 using LibrusNotifier.Librus;
 using LibrusNotifier.Processing;
@@ -32,12 +33,14 @@ public static class DigestMailTemplates
     private const string BannerStyle = "margin:0 0 16px;padding:8px 14px;border:1px solid #c9a227;background:rgba(255,200,0,0.18);max-width:740px;";
 
     /// <param name="grades">Lista ocen z bieżącego semestru na końcu maila (przed stopką); <c>null</c> (zestawienie poranne, wakacje letnie) - bez listy.</param>
+    /// <param name="diagnostics">Stan techniczny do bloku „Diagnostyka” pod stopką; <c>null</c> - bez bloku.</param>
     public static OutgoingMail Build(DailyDigest digest, IReadOnlyList<string> to, Clock clock, SchoolCalendar calendar, DateTime? dataAsOfLocal = null,
-        GradeTable? grades = null)
+        GradeTable? grades = null, DiagnosticsSnapshot? diagnostics = null)
     {
         var dates = new DateAnnotator(clock, calendar);
         var subject = BuildSubject(digest);
-        return new OutgoingMail(to, subject, BuildText(digest, dates, dataAsOfLocal, grades), BuildHtml(subject, digest, dates, dataAsOfLocal, grades));
+        return new OutgoingMail(to, subject, BuildText(digest, dates, dataAsOfLocal, grades, diagnostics),
+            BuildHtml(subject, digest, dates, dataAsOfLocal, grades, diagnostics));
     }
 
     /// <summary>
@@ -87,7 +90,7 @@ public static class DigestMailTemplates
 
     // ---------- tekst ----------
 
-    private static string BuildText(DailyDigest digest, DateAnnotator dates, DateTime? dataAsOf, GradeTable? grades)
+    private static string BuildText(DailyDigest digest, DateAnnotator dates, DateTime? dataAsOf, GradeTable? grades, DiagnosticsSnapshot? diagnostics)
     {
         var text = new StringBuilder();
         text.AppendLine(Title(digest)).AppendLine();
@@ -115,6 +118,11 @@ public static class DigestMailTemplates
 
         if (dataAsOf is { } asOf) text.AppendLine($"Stan danych z Librusa: {asOf:yyyy-MM-dd HH:mm}");
         text.AppendLine("-- ").AppendLine(MailTemplates.FooterText);
+        if (diagnostics is not null)
+        {
+            text.AppendLine();
+            foreach (var line in DiagnosticsFooter.BlockText(diagnostics)) text.AppendLine(line);
+        }
         return text.ToString();
     }
 
@@ -147,7 +155,8 @@ public static class DigestMailTemplates
 
     // ---------- HTML ----------
 
-    private static string BuildHtml(string title, DailyDigest digest, DateAnnotator dates, DateTime? dataAsOf, GradeTable? grades)
+    private static string BuildHtml(string title, DailyDigest digest, DateAnnotator dates, DateTime? dataAsOf, GradeTable? grades,
+        DiagnosticsSnapshot? diagnostics)
     {
         var html = new StringBuilder();
         html.AppendLine("<!DOCTYPE html>")
@@ -195,8 +204,9 @@ public static class DigestMailTemplates
         if (grades is not null) AppendGradesHtml(html, grades);
         html.AppendLine($"<p style=\"margin:16px 0 0;font-size:12px;{MutedStyle}\">" +
             (dataAsOf is { } asOf ? $"Stan danych z Librusa: {asOf:yyyy-MM-dd HH:mm}. " : "") +
-            Encode(MailTemplates.FooterText) + "</p>")
-            .AppendLine("</body>")
+            Encode(MailTemplates.FooterText) + "</p>");
+        if (diagnostics is not null) html.Append(DiagnosticsFooter.BlockHtml(diagnostics));
+        html.AppendLine("</body>")
             .AppendLine("</html>");
         return html.ToString();
     }

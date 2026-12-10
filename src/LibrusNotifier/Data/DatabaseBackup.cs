@@ -114,7 +114,7 @@ public sealed class DatabaseBackup(Clock clock, IAppLog log)
     }
 
     /// <summary>Czas z nazwy kopii (także niedokończonej, z końcówką .tmp); inne pliki w katalogu nie są kopiami i nie są ruszane.</summary>
-    private static bool TryGetTime(string fileName, out DateTime time)
+    internal static bool TryGetTime(string fileName, out DateTime time)
     {
         time = default;
         if (fileName.Length < FilePrefix.Length + TimestampFormat.Length) return false;

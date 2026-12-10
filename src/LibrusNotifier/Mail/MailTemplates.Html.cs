@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using LibrusNotifier.Data;
+using LibrusNotifier.Diagnostics;
 using LibrusNotifier.Digest;
 using LibrusNotifier.Librus;
 
@@ -57,7 +58,8 @@ public static partial class MailTemplates
     /// (<see cref="DateModeFor"/>) to nie dotyczy) oraz formatowanie kart. Treść wiadomości i ogłoszenia ma całą szerokość ekranu, w akapitach.
     /// </summary>
     private static string BuildHtml(string title, string typeName, IReadOnlyList<Field> lead, IReadOnlyList<Field> fields, IReadOnlyList<Field> extra,
-        string? note, string visibility, string detected, DateAnnotator dates, Func<string, string>? markStyle, GradeReport? report, string type)
+        string? note, string visibility, string detected, DateAnnotator dates, Func<string, string>? markStyle, GradeReport? report, string type,
+        DiagnosticsSnapshot? diagnostics)
     {
         var html = new StringBuilder();
         html.AppendLine("<!DOCTYPE html>")
@@ -92,7 +94,7 @@ public static partial class MailTemplates
         AppendDetails(html, extra, dates, type);
         if (note is not null) html.AppendLine($"<p style=\"margin:12px 0 0;\"><em>{Encode(note)}</em></p>");
         if (report is not null) AppendReportHtml(html, report);
-        AppendFooter(html, card?.Technical ?? [], visibility, detected);
+        AppendFooter(html, card?.Technical ?? [], visibility, detected, diagnostics);
         html.AppendLine("</body>").AppendLine("</html>");
         return html.ToString();
     }
@@ -173,14 +175,16 @@ public static partial class MailTemplates
         if (current.Count > 0) yield return string.Join('\n', current);
     }
 
-    private static void AppendFooter(StringBuilder html, IReadOnlyList<Field> technical, string visibility, string detected)
+    /// <summary>Stopka: pola techniczne, widoczność, czas wykrycia, wersja aplikacji i (gdy jest) linia stanu technicznego.</summary>
+    private static void AppendFooter(StringBuilder html, IReadOnlyList<Field> technical, string visibility, string detected, DiagnosticsSnapshot? diagnostics)
     {
         html.AppendLine($"<div style=\"margin:14px 0 0;padding:8px 0 0;border-top:1px solid {RuleColor};font-size:12px;{MutedStyle}\">");
         foreach (var field in technical) html.AppendLine($"<div>{Encode(field.Label)}: {EncodeMultiline(field.Value)}</div>");
         html.AppendLine($"<div>Widoczne na koncie: {Encode(visibility)}</div>")
             .AppendLine($"<div>Wykryto: {Encode(detected)}</div>")
-            .AppendLine($"<div>{Encode(FooterText)}</div>")
-            .AppendLine("</div>");
+            .AppendLine($"<div>{Encode(FooterText)}</div>");
+        if (diagnostics is not null) html.AppendLine($"<div style=\"margin:2px 0 0;\">{DiagnosticsFooter.StatusLineHtml(diagnostics)}</div>");
+        html.AppendLine("</div>");
     }
 
     // ---------- karty ----------

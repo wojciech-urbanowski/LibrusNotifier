@@ -1,5 +1,6 @@
 using LibrusNotifier.Calendar;
 using LibrusNotifier.Data;
+using LibrusNotifier.Diagnostics;
 using LibrusNotifier.Librus;
 using LibrusNotifier.Logging;
 using LibrusNotifier.Mail;
@@ -12,9 +13,10 @@ namespace LibrusNotifier.Processing;
 /// <summary>
 /// Wysyła oczekujące powiadomienia, od najstarszych, najwyżej <see cref="MaxMailsPerCycle"/> maili na cykl (łącznie dla grup).
 /// Znacznik „wysłano” jest zapisywany dopiero po udanej wysyłce; pozostałe czekają na kolejne pingi.
+/// Z <paramref name="diagnostics"/> każdy mail dostaje w stopce linię stanu technicznego.
 /// </summary>
 public sealed class NotificationDispatcher(IMailSender sender, IReadOnlyList<string> parentRecipients, IReadOnlyList<string> studentRecipients,
-    AdminReporter admin, Clock clock, IAppLog log, DailyStats stats, SchoolCalendar? calendar = null)
+    AdminReporter admin, Clock clock, IAppLog log, DailyStats stats, SchoolCalendar? calendar = null, DiagnosticsCollector? diagnostics = null)
 {
     public const int MaxMailsPerCycle = 20;
 
@@ -61,7 +63,9 @@ public sealed class NotificationDispatcher(IMailSender sender, IReadOnlyList<str
             }
 
             var relatedElement = notification.RelatedElementId is { } relatedId ? related.GetValueOrDefault(relatedId) : null;
-            var mail = MailTemplates.ForElement(notification.Element, recipients, clock, calendar, ChangeFor(notification, relatedElement, subjectGrades));
+            var change = ChangeFor(notification, relatedElement, subjectGrades);
+            var snapshot = diagnostics is null ? null : await diagnostics.CaptureAsync(db, notification.Id, cancellationToken);
+            var mail = MailTemplates.ForElement(notification.Element, recipients, clock, calendar, change, snapshot);
             var group = GroupName(notification.Group);
             try
             {
@@ -87,6 +91,7 @@ public sealed class NotificationDispatcher(IMailSender sender, IReadOnlyList<str
             await db.SaveChangesAsync(CancellationToken.None);
             sent++;
             stats.RecordMail(notification.Group, success: true);
+            stats.RecordNotificationDelay(notification.SentUtc.Value - DetectedUtc(notification, change));
             log.Info($"Wysłano powiadomienie ({group}, {recipients.Count} adr.): {mail.Subject}");
         }
 
@@ -108,6 +113,14 @@ public sealed class NotificationDispatcher(IMailSender sender, IReadOnlyList<str
             NotificationKind.Removed => new RemovedElement(related, notification.CreatedUtc),
             _ => new NewElement(subjectGrades)
         };
+
+    /// <summary>Chwila wykrycia, ta sama co „Wykryto” w mailu: pierwsze zauważenie elementu albo wykrycie zmiany terminu lub usunięcia.</summary>
+    private static DateTime DetectedUtc(NotificationEntity notification, ElementChange change) => change switch
+    {
+        NewElement => notification.Element.FirstSeenUtc,
+        MovedElement moved => moved.DetectedUtc,
+        RemovedElement removed => removed.DetectedUtc
+    };
 
     public static string GroupName(RecipientGroup group) => group == RecipientGroup.Parents ? "rodzice" : "uczeń";
 }

@@ -96,6 +96,11 @@ schtasks /Create /TN "LibrusNotifier" /SC DAILY /ST 00:05 /TR "C:\LibrusNotifier
   Nieudana kopia wstrzymuje kasowanie starych.
 - Vacuum bazy: na zakończenie działania w dni roku podzielne przez 10 (10., 20., 30. … dzień roku); wynik (rozmiar przed
   i po, czas) jest na końcu podsumowania dnia dla administratorów.
+- Diagnostyka w stopce (sekcja 7 specyfikacji): powiadomienia mają na końcu linię
+  `Stan techniczny: rasp3 · CPU 49 °C · zasilanie OK · dysk 74% wolny · baza 3,84 MB · proces 94 MB · błędy dziś 0`,
+  a zestawienia blok „Diagnostyka” (Raspberry Pi, proces, baza, przebieg dnia, opóźnienie powiadomień). Wartość ponad
+  progiem (np. od 70 °C, niedobór napięcia, restart systemu w ostatniej dobie, błędy dnia) jest pomarańczowa, a w wersji
+  tekstowej ma dopisek „(!)”. Odczyty z `/proc` i `/sys`, bez żądań do Librusa; na Windows bez pozycji Raspberry Pi.
 - Administratorzy (`[odbiorcy_log]`) dostają natychmiast pierwsze wystąpienie każdego błędu krytycznego w danym dniu
   oraz podsumowanie dnia (liczba pingów, żądań HTTP łącznie i na konto, nowości, maili, błędów).
 
