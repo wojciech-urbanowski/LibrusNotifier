@@ -88,8 +88,9 @@ schtasks /Create /TN "LibrusNotifier" /SC DAILY /ST 00:05 /TR "C:\LibrusNotifier
   (sprawdzian – czerwony mocniejszy, kartkówka – czerwony lżejszy, zadanie domowe – fioletowy, zastępstwo – zielony,
   odwołane zajęcia – pomarańczowy, dzień wolny – niebieski, wydarzenie – żółty, inne – szary). Na końcu zestawienia
   popołudniowego jest lista ocen z bieżącego semestru: wiersz na przedmiot (alfabetycznie), w nim nazwa i oceny (same wartości,
-  od najstarszej do najnowszej) w kolorach jak w mailu o nowej ocenie; oceny zawijają się do kolejnych linii, więc lista nie
-  jest szersza niż ekran telefonu; w wakacje (lipiec, sierpień) listy nie ma.
+  od najstarszej do najnowszej) w kolorach jak w mailu o nowej ocenie, a na końcu średnia ważona przedmiotu („śr. 5,61”);
+  oceny zawijają się do kolejnych linii, więc lista nie jest szersza niż ekran telefonu. Pod listą jest orientacyjna średnia
+  ze średnich przedmiotów. W wakacje (lipiec, sierpień) listy nie ma.
 - Kopia zapasowa bazy: przy każdym starcie (przed migracją) powstaje `data/backups/librus-RRRR-MM-DD_GGmm.db` (czas
   z dokładnością do minuty; jeśli plik o tej nazwie już jest, kopii się nie powtarza). Kopie starsze niż miesiąc są kasowane.
   Nieudana kopia wstrzymuje kasowanie starych.
@@ -132,7 +133,12 @@ Mail o nowej ocenie ma dodatkowo:
 - raport z listą ocen z tego przedmiotu i z tego samego semestru, od najnowszej do najstarszej (ocena z powiadomienia jest
   oznaczona „(nowa)”, a nagłówek podaje numer semestru). Po starcie nowego semestru lub roku szkolnego raport zaczyna się
   od nowa: nie zawiera ocen z poprzedniego semestru ani z poprzedniego roku. Raport powstaje z bazy; oceny, które zniknęły
-  z listy w Librusie (np. poprawione), są pomijane, a uczeń widzi w nim tylko oceny ze swojego konta.
+  z listy w Librusie (np. poprawione), są pomijane, a uczeń widzi w nim tylko oceny ze swojego konta. Ocena spoza średniej
+  ma w kolumnie „Waga” „-”, a ostatni wiersz to średnia ważona z przedmiotu z opisem zmiany (np. „5,61, przed nową oceną 5,63”).
+
+Średnia ważona to suma (wartość × waga) / suma wag z ocen liczonych do średniej, z wagą większą od zera i wartością 1 - 6;
+plus przy cyfrze to +0,5 („5+” = 5,5), minus -0,25 („5-” = 4,75), jak domyślnie w Librusie. Same „+” i „-”, „nb”, „np”
+i oceny opisowe są pomijane.
 
 ### Szczegóły implementacji
 

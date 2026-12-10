@@ -205,15 +205,26 @@ public static partial class MailTemplates
         body.AppendLine().AppendLine(ReportTitle(report) + ":");
         foreach (var row in report.Rows)
         {
-            var details = string.Join(", ", new[]
-            {
-                row.Category,
-                row.Weight.Length == 0 ? "" : $"waga {row.Weight}",
-                row.Counts ? "" : "poza średnią"
-            }.Where(p => p.Length > 0));
+            var details = string.Join(", ", new[] { row.Category, row.InAverage ? $"waga {row.Weight}" : "poza średnią" }.Where(p => p.Length > 0));
             body.AppendLine($"{row.Date}  {row.Mark,-3}  {details}{(row.IsCurrent ? " (nowa)" : "")}".TrimEnd());
         }
+        body.AppendLine($"{AverageLabel}: {AverageText(report)} ({AverageNote(report)})");
     }
+
+    private const string AverageLabel = "Średnia ważona";
+
+    /// <summary>Waga oceny spoza średniej w raporcie: zamiast „0 (poza średnią)” sam myślnik.</summary>
+    private const string NotInAverageWeight = "-";
+
+    /// <summary>Średnia ważona z raportu, np. „5,61”; „-”, gdy żadna ocena nie wchodzi do średniej.</summary>
+    private static string AverageText(GradeReport report) => report.Average is { } average ? GradeAverage.Format(average) : "-";
+
+    /// <summary>Opis przy średniej: co zmieniła nowa ocena.</summary>
+    private static string AverageNote(GradeReport report) =>
+        report.Average is null ? "brak ocen liczonych do średniej"
+        : !report.CurrentInAverage ? "bez zmian, nowa ocena poza średnią"
+        : report.PreviousAverage is { } previous ? $"przed nową oceną {GradeAverage.Format(previous)}"
+        : "pierwsza ocena liczona do średniej";
 
     private static string ReportTitle(GradeReport report) =>
         $"Oceny z przedmiotu {report.Subject}{(report.Semester is { } semester ? $", semestr {semester}" : "")} (od najnowszej)";

@@ -729,7 +729,8 @@ public sealed class DigestServiceTests : IDisposable
 
         Assert.StartsWith("[Librus] Zdarzenia na jutro", afternoon.Subject);
         Assert.Contains("Oceny z bieżącego semestru", afternoon.HtmlBody);
-        Assert.Contains("Język polski: 3\nMatematyka: 5, 4+", afternoon.Body.Replace("\r\n", "\n"));
+        Assert.Contains("Język polski: 3 (średnia 3,00)\nMatematyka: 5, 4+ (średnia 4,75)", afternoon.Body.Replace("\r\n", "\n"));
+        Assert.Contains("Średnia ze średnich przedmiotów: 3,88", afternoon.Body);
         Assert.DoesNotContain("Fizyka: 1", afternoon.Body);
         Assert.DoesNotContain("Chemia: 2", afternoon.Body);
     }
