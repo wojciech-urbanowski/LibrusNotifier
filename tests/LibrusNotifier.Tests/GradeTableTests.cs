@@ -44,13 +44,16 @@ public sealed class GradeTableTests
     private static readonly IReadOnlyList<BaselineEntity> BothFetched = [Fetched(AccountKind.Parent, Fetch), Fetched(AccountKind.Student, Fetch)];
 
     private static ElementEntity Grade(string subject, string mark, string date, string? semester = "1", bool parent = true, bool student = true,
-        DateTime? firstSeen = null, DateTime? lastSeen = null, string type = ElementTypes.Grade) =>
-        GradeElements.Create(subject, mark, date, semester: semester, parent: parent, student: student, firstSeen: firstSeen, lastSeen: lastSeen ?? Fetch, type: type);
+        DateTime? firstSeen = null, DateTime? lastSeen = null, string type = ElementTypes.Grade, string weight = "3", bool counts = true) =>
+        GradeElements.Create(subject, mark, date, weight: weight, counts: counts, semester: semester, parent: parent, student: student, firstSeen: firstSeen,
+            lastSeen: lastSeen ?? Fetch, type: type);
 
     private static GradeTable Build(IEnumerable<ElementEntity> grades, RecipientGroup group = RecipientGroup.Parents, DateOnly? today = null) =>
         GradeTable.Build(grades, BothFetched, group, today ?? Today)!;
 
-    private static IEnumerable<string> Marks(GradeTable table, string subject) => table.Rows.Single(r => r.Subject == subject).Marks;
+    private static IEnumerable<string> Marks(GradeTable table, string subject) => Row(table, subject).Marks;
+
+    private static GradeTableRow Row(GradeTable table, string subject) => table.Rows.Single(r => r.Subject == subject);
 
     [Fact]
     public void RowsAreSubjectsInPolishAlphabeticalOrder()
@@ -197,6 +200,39 @@ public sealed class GradeTableTests
     }
 
     [Fact]
+    public void EachSubjectHasTheWeightedAverageOfItsGradesInTheTable()
+    {
+        var table = Build([
+            Grade("Przyroda", "5", "2026-10-18", weight: "2"), Grade("Przyroda", "6", "2026-10-25", weight: "5"), Grade("Przyroda", "6-", "2026-11-04", weight: "1"),
+            Grade("Przyroda", "+", "2026-11-05", weight: "0", counts: false),
+            Grade("Historia", "+", "2026-10-01", weight: "0", counts: false), // same plusy: bez średniej
+            Grade("Fizyka", "2", "2026-10-01", semester: "2"), // inny semestr nie wchodzi ani do listy, ani do średniej
+            Grade("Fizyka", "4", "2026-10-02"),
+            Grade("Chemia", "1", "2026-10-03", lastSeen: Fetch.AddHours(-1)), // zniknęła z Librusa
+            Grade("Chemia", "5", "2026-10-04")
+        ]);
+
+        Assert.Equal((5m * 2 + 6m * 5 + 5.75m) / 8, Row(table, "Przyroda").Average); // 5,72 (bez wag byłoby 5,58)
+        Assert.Null(Row(table, "Historia").Average);
+        Assert.Equal(4m, Row(table, "Fizyka").Average);
+        Assert.Equal(5m, Row(table, "Chemia").Average);
+    }
+
+    [Fact]
+    public void AverageOfAveragesUsesTheRoundedSubjectAveragesAndSkipsSubjectsWithoutOne()
+    {
+        var table = new GradeTable(1, 2026, [
+            new GradeTableRow("Matematyka", ["5+"], 196.25m / 35), // pokazana jako 5,61
+            new GradeTableRow("Historia", ["+"]),
+            new GradeTableRow("Religia", ["6"], 6m)
+        ]);
+
+        Assert.Equal((5.61m + 6m) / 2, table.AverageOfAverages);
+        Assert.Null(new GradeTable(1, 2026, [new GradeTableRow("Historia", ["+"])]).AverageOfAverages);
+        Assert.Null(new GradeTable(1, 2026, []).AverageOfAverages);
+    }
+
+    [Fact]
     public void NoGradesGiveAnEmptyTableAndSummerGivesNone()
     {
         Assert.Empty(Build([]).Rows);
@@ -233,6 +269,9 @@ public sealed class DigestGradeTableMailTests
 
     private static GradeTable Table(params (string Subject, string[] Marks)[] rows) =>
         new(1, 2026, rows.Select(r => new GradeTableRow(r.Subject, r.Marks)).ToList());
+
+    private static GradeTable TableWithAverages(params (string Subject, string[] Marks, decimal? Average)[] rows) =>
+        new(1, 2026, rows.Select(r => new GradeTableRow(r.Subject, r.Marks, r.Average)).ToList());
 
     private static OutgoingMail Mail(GradeTable? grades, DateTime? dataAsOf = null)
     {
@@ -338,6 +377,60 @@ public sealed class DigestGradeTableMailTests
         Assert.Contains("Matematyka: 5, 4+, 3-", text);
         Assert.True(text.IndexOf("KOLEJNE WYDARZENIA", StringComparison.Ordinal) < text.IndexOf("OCENY Z BIEŻĄCEGO SEMESTRU", StringComparison.Ordinal));
         Assert.True(text.IndexOf("Matematyka: 5", StringComparison.Ordinal) < text.IndexOf("Stan danych z Librusa", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EachSubjectRowEndsWithItsAverageAfterTheMarks()
+    {
+        var html = Mail(TableWithAverages(("Historia", ["+", "6"], 6m), ("Matematyka", ["6", "5+"], 196.25m / 35))).HtmlBody!;
+        var grades = html[html.IndexOf("Oceny z bieżącego semestru", StringComparison.Ordinal)..];
+        var matematyka = grades.IndexOf(">Matematyka</strong>", StringComparison.Ordinal);
+        var row = grades[matematyka..grades.IndexOf("</div>", matematyka, StringComparison.Ordinal)];
+
+        Assert.Matches(@">5\+</span> <span style=""[^""]*white-space:nowrap;""><span style=""font-size:12px;color:#777777;"">śr\.</span> <strong>5,61</strong></span>$", row);
+        Assert.Contains("<strong>6,00</strong>", grades[..matematyka]);
+        Assert.Contains("Semestr 1, rok szkolny 2026/27; oceny od najstarszej do najnowszej, na końcu średnia ważona.", html);
+    }
+
+    [Fact]
+    public void SubjectWithoutAverageHasNoAverageAndTableWithoutAveragesKeepsTheOldSubtitle()
+    {
+        var html = Mail(TableWithAverages(("Historia", ["+", "+"], null), ("Matematyka", ["5"], 5m))).HtmlBody!;
+        var grades = html[html.IndexOf("Oceny z bieżącego semestru", StringComparison.Ordinal)..];
+        var historia = grades[grades.IndexOf(">Historia</strong>", StringComparison.Ordinal)..grades.IndexOf(">Matematyka</strong>", StringComparison.Ordinal)];
+
+        Assert.DoesNotContain("śr.", historia);
+        Assert.Contains("<strong>5,00</strong>", grades);
+        Assert.Contains("oceny od najstarszej do najnowszej.", Mail(Table(("Historia", ["+"]))).HtmlBody);
+        Assert.DoesNotContain("na końcu średnia ważona", Mail(Table(("Historia", ["+"]))).HtmlBody);
+    }
+
+    [Fact]
+    public void AverageOfAveragesIsUnderTheListAndOnlyWhenThereAreAverages()
+    {
+        var table = TableWithAverages(("Matematyka", ["5+"], 196.25m / 35), ("Religia", ["6"], 6m), ("Historia", ["+"], null));
+        var mail = Mail(table, new DateTime(2026, 11, 12, 6, 0, 0));
+        var html = mail.HtmlBody!;
+
+        var line = html.IndexOf("Średnia ze średnich przedmiotów: <strong>5,81</strong> (orientacyjna; średnia na świadectwie liczy się z ocen końcowych)",
+            StringComparison.Ordinal);
+        Assert.True(line > html.LastIndexOf("role=\"listitem\"", StringComparison.Ordinal), "pod listą przedmiotów");
+        Assert.True(line < html.IndexOf("Stan danych z Librusa", StringComparison.Ordinal), "przed stopką");
+        Assert.Contains("\nŚrednia ze średnich przedmiotów: 5,81 (orientacyjna; średnia na świadectwie liczy się z ocen końcowych)\n",
+            mail.Body.Replace("\r\n", "\n"));
+
+        var none = Mail(TableWithAverages(("Historia", ["+"], null)));
+        Assert.DoesNotContain("Średnia ze średnich", none.HtmlBody);
+        Assert.DoesNotContain("Średnia ze średnich", none.Body);
+    }
+
+    [Fact]
+    public void TextVersionHasTheAverageAtTheEndOfEachSubjectLine()
+    {
+        var text = Mail(TableWithAverages(("Historia", ["+"], null), ("Matematyka", ["6", "5+"], 196.25m / 35))).Body;
+
+        Assert.Contains("Matematyka: 6, 5+ (średnia 5,61)", text);
+        Assert.Matches(@"(?m)^Historia: \+\r?$", text);
     }
 
     [Fact]

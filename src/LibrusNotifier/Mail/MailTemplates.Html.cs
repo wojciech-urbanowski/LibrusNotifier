@@ -359,33 +359,50 @@ public static partial class MailTemplates
 
     private const string ReportHeadingStyle = "margin:20px 0 8px;font-size:15px;font-weight:600;";
     private const string ReportTableStyle = "border-collapse:collapse;width:100%;max-width:640px;margin:0 0 12px;";
-    private const string ReportCellStyle = "border:1px solid #999999;padding:6px 10px;text-align:left;vertical-align:top;word-break:break-word;";
-    private const string ReportHeadCellStyle = "border:1px solid #999999;padding:4px 10px;text-align:left;vertical-align:top;font-size:12px;font-weight:600;background:rgba(128,128,128,0.15);";
+    // Wszystkie komórki wyśrodkowane w pionie (kategoria często zawija się na dwie linie); ocena i waga także w poziomie.
+    private const string ReportCellStyle = "border:1px solid #999999;padding:6px 10px;text-align:left;vertical-align:middle;word-break:break-word;";
+    private const string ReportCenteredCellStyle = "border:1px solid #999999;padding:6px 10px;text-align:center;vertical-align:middle;word-break:break-word;";
+    private const string ReportHeadCellStyle = "border:1px solid #999999;padding:4px 10px;text-align:left;vertical-align:middle;font-size:12px;font-weight:600;background:rgba(128,128,128,0.15);";
+    private const string ReportCenteredHeadCellStyle = "border:1px solid #999999;padding:4px 10px;text-align:center;vertical-align:middle;font-size:12px;font-weight:600;background:rgba(128,128,128,0.15);";
+    // Wiersz ze średnią ma szare tło jak nagłówek, żeby nie wyglądał jak kolejna ocena.
+    private const string ReportFootStyle = "background:rgba(128,128,128,0.15);";
 
-    /// <summary>Raport ocen z przedmiotu pod treścią: najnowsza na górze, ocena, której dotyczy mail, jest pogrubiona i oznaczona jako nowa.</summary>
+    /// <summary>
+    /// Raport ocen z przedmiotu pod treścią: najnowsza na górze, ocena, której dotyczy mail, jest pogrubiona i oznaczona jako nowa.
+    /// Ocena spoza średniej ma „-” w kolumnie „Waga”; ostatni wiersz to średnia ważona (w kolumnie „Ocena”) z krótkim opisem zmiany.
+    /// </summary>
     private static void AppendReportHtml(StringBuilder html, GradeReport report)
     {
         html.AppendLine($"<h2 style=\"{ReportHeadingStyle}\">{Encode(ReportTitle(report))}</h2>")
             .AppendLine($"<table style=\"{ReportTableStyle}\">")
             .AppendLine("<thead>")
-            .AppendLine("<tr>" + string.Concat(new[] { "Data", "Ocena", "Kategoria", WeightLabel }
-                .Select(h => $"<th scope=\"col\" style=\"{ReportHeadCellStyle}{(h == WeightLabel ? MutedStyle : "")}\">{h}</th>")) + "</tr>")
+            .AppendLine("<tr>" +
+                        $"<th scope=\"col\" style=\"{ReportHeadCellStyle}\">Data</th>" +
+                        $"<th scope=\"col\" style=\"{ReportCenteredHeadCellStyle}\">Ocena</th>" +
+                        $"<th scope=\"col\" style=\"{ReportHeadCellStyle}\">Kategoria</th>" +
+                        $"<th scope=\"col\" style=\"{ReportCenteredHeadCellStyle}{MutedStyle}\">{WeightLabel}</th></tr>")
             .AppendLine("</thead>")
             .AppendLine("<tbody>");
         foreach (var row in report.Rows)
         {
-            var weight = row.Counts ? row.Weight : (row.Weight.Length == 0 ? "" : row.Weight + " ") + "(poza średnią)";
+            var weight = row.InAverage ? row.Weight : NotInAverageWeight;
             var bold = row.IsCurrent ? "font-weight:700;" : "";
             var date = Encode(row.Date) + (row.IsCurrent ? " (nowa)" : "");
             // Ocena ma ten sam kolor co w treści maila (oznaczenia spoza skali, np. „np”, są szare); puste pole jest tylko pogrubione,
             // gdy to ocena z powiadomienia.
-            var markStyle = ReportCellStyle + (GradePalette.CellStyle(row.Mark) is { Length: > 0 } colored ? colored : bold);
+            var markStyle = ReportCenteredCellStyle + (GradePalette.CellStyle(row.Mark) is { Length: > 0 } colored ? colored : bold);
             html.AppendLine($"<tr><td style=\"{ReportCellStyle}white-space:nowrap;{bold}\">{date}</td>" +
                             $"<td style=\"{markStyle}\">{Encode(row.Mark)}</td>" +
                             $"<td style=\"{ReportCellStyle}{bold}\">{Encode(row.Category)}</td>" +
-                            $"<td style=\"{ReportCellStyle}{MutedStyle}\">{Encode(weight)}</td></tr>"); // waga szara i niepogrubiona
+                            $"<td style=\"{ReportCenteredCellStyle}{MutedStyle}\">{Encode(weight)}</td></tr>"); // waga szara i niepogrubiona
         }
-        html.AppendLine("</tbody>").AppendLine("</table>");
+        html.AppendLine("</tbody>")
+            .AppendLine("<tfoot>")
+            .AppendLine($"<tr><td style=\"{ReportCellStyle}{ReportFootStyle}white-space:nowrap;font-weight:600;\">{AverageLabel}</td>" +
+                        $"<td style=\"{ReportCenteredCellStyle}{ReportFootStyle}white-space:nowrap;font-weight:700;\">{Encode(AverageText(report))}</td>" +
+                        $"<td colspan=\"2\" style=\"{ReportCellStyle}{ReportFootStyle}{MutedStyle}\">{Encode(AverageNote(report))}</td></tr>")
+            .AppendLine("</tfoot>")
+            .AppendLine("</table>");
     }
 
     private static string Encode(string text) => WebUtility.HtmlEncode(text);

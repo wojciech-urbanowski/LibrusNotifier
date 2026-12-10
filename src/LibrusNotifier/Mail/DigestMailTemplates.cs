@@ -5,6 +5,7 @@ using LibrusNotifier.Calendar;
 using LibrusNotifier.Data;
 using LibrusNotifier.Digest;
 using LibrusNotifier.Librus;
+using LibrusNotifier.Processing;
 using LibrusNotifier.Timing;
 
 namespace LibrusNotifier.Mail;
@@ -127,7 +128,9 @@ public static class DigestMailTemplates
             return;
         }
         text.AppendLine();
-        foreach (var row in grades.Rows) text.AppendLine($"{row.Subject}: {string.Join(", ", row.Marks)}");
+        foreach (var row in grades.Rows)
+            text.AppendLine($"{row.Subject}: {string.Join(", ", row.Marks)}{(row.Average is { } average ? $" (średnia {GradeAverage.Format(average)})" : "")}");
+        if (grades.AverageOfAverages is { } overall) text.AppendLine().AppendLine(AverageOfAveragesText(overall));
         text.AppendLine();
     }
 
@@ -262,15 +265,24 @@ public static class DigestMailTemplates
     // Pole z oceną jest niepodzielne (white-space:nowrap), a zawijają się całe pola; kolor dopisywany osobno (GradePalette.CellStyle).
     private const string GradeChipStyle = "display:inline-block;min-width:18px;padding:2px 4px;margin:0 0 3px;border:1px solid #999999;text-align:center;white-space:nowrap;";
 
+    // Średnia stoi za ocenami jako jedno niepodzielne pole: „śr.” szare i małe, wartość pogrubiona.
+    private const string GradeAverageStyle = "display:inline-block;margin:0 0 3px 4px;white-space:nowrap;";
+
     private static string GradesSubtitle(GradeTable grades) =>
-        $"Semestr {grades.Semester}, rok szkolny {grades.SchoolYearName}; oceny od najstarszej do najnowszej.";
+        $"Semestr {grades.Semester}, rok szkolny {grades.SchoolYearName}; oceny od najstarszej do najnowszej" +
+        (grades.Rows.Any(r => r.Average is not null) ? ", na końcu średnia ważona." : ".");
+
+    private static string AverageOfAveragesText(decimal overall, bool html = false) =>
+        $"Średnia ze średnich przedmiotów: {(html ? $"<strong>{GradeAverage.Format(overall)}</strong>" : GradeAverage.Format(overall))} " +
+        "(orientacyjna; średnia na świadectwie liczy się z ocen końcowych)";
 
     /// <summary>
     /// Lista na końcu maila: wiersz na przedmiot (alfabetycznie), w nim nazwa pogrubiona i zaraz za nią kolejne oceny z semestru
     /// (chronologicznie), każda w osobnym polu z kolorem wg skali (<see cref="GradePalette"/>, tak samo jak w mailu o nowej ocenie).
     /// Nazwa i oceny płyną w jednej linii (przedmiot z kilkoma ocenami zajmuje jeden wiersz), a dłuższe zawijają się pod nazwę, więc na
     /// wąskim ekranie telefonu nic nie wychodzi poza szerokość (wcześniej tabela z kolumnami na oceny miała po kilkaset pikseli).
-    /// Wiersze rozdziela cienka linia; role „list” i „listitem” mówią czytnikom ekranu, że to lista przedmiotów.
+    /// Wiersze rozdziela cienka linia; role „list” i „listitem” mówią czytnikom ekranu, że to lista przedmiotów. Za ocenami jest
+    /// średnia ważona przedmiotu („śr. 5,61”), a pod listą orientacyjna średnia ze średnich przedmiotów.
     /// </summary>
     private static void AppendGradesHtml(StringBuilder html, GradeTable grades)
     {
@@ -286,9 +298,14 @@ public static class DigestMailTemplates
         foreach (var row in grades.Rows)
         {
             var marks = string.Join(" ", row.Marks.Select(mark => $"<span style=\"{GradeChipStyle}{GradePalette.CellStyle(mark)}\">{Encode(mark)}</span>"));
-            html.AppendLine($"<div role=\"listitem\" style=\"{GradeRowStyle}\"><strong style=\"{GradeSubjectStyle}\">{Encode(row.Subject)}</strong> {marks}</div>");
+            var average = row.Average is { } value
+                ? $" <span style=\"{GradeAverageStyle}\"><span style=\"font-size:12px;{MutedStyle}\">śr.</span> <strong>{GradeAverage.Format(value)}</strong></span>"
+                : "";
+            html.AppendLine($"<div role=\"listitem\" style=\"{GradeRowStyle}\"><strong style=\"{GradeSubjectStyle}\">{Encode(row.Subject)}</strong> {marks}{average}</div>");
         }
         html.AppendLine("</div>");
+        if (grades.AverageOfAverages is { } overall)
+            html.AppendLine($"<p style=\"margin:0 0 8px;font-size:12px;{MutedStyle}\">{AverageOfAveragesText(overall, html: true)}</p>");
     }
 
     private static string Encode(string text) => WebUtility.HtmlEncode(text);

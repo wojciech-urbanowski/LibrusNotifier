@@ -292,16 +292,103 @@ public sealed class GradeMailTests
     }
 
     [Fact]
-    public void GradeNotCountedToAverageIsMarkedInTheReport()
+    public void GradeOutsideTheAverageHasADashInsteadOfTheWeight()
     {
         var plus = GradeElement("Język angielski", "+", "2026-11-09", "Aktywność", "1", counts: false);
+        var zeroWeight = GradeElement("Język angielski", "6", "2026-11-10", "Konkurs", "0");
         var current = GradeElement("Język angielski", "5", "2026-11-12", "Sprawdzian", "3");
 
-        var mail = Mail(current, plus);
+        var mail = Mail(current, plus, zeroWeight);
+        var tbody = Between(mail.HtmlBody!, "<tbody>", "</tbody>");
 
-        Assert.Contains(">1 (poza średnią)</td>", mail.HtmlBody);
-        Assert.Matches(@"2026-11-09\s+\+\s+Aktywność, waga 1, poza średnią", mail.Body);
-        Assert.Contains("background:#8fdcc9;", mail.HtmlBody); // plus w raporcie
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(tbody, @"color:#777777;"">-</td>").Count);
+        Assert.Matches(@"color:#777777;"">3</td>", tbody);
+        Assert.DoesNotContain("poza średnią", tbody);
+        Assert.DoesNotContain(">1</td>", tbody);
+        Assert.Matches(@"2026-11-09\s+\+\s+Aktywność, poza średnią\r?$", mail.Body.Split('\n').Single(l => l.StartsWith("2026-11-09")));
+        Assert.Contains("Konkurs, poza średnią", mail.Body);
+        Assert.Contains("Sprawdzian, waga 3 (nowa)", mail.Body);
+        Assert.Contains("background:#8fdcc9;", tbody); // plus w raporcie
+    }
+
+    [Fact]
+    public void ReportEndsWithTheWeightedAverageAndTheAverageBeforeTheNewGrade()
+    {
+        // Matematyka: nowe 5+ z kartkówki (waga 5) obniża średnią z 5,63 do 5,61; plusy nie wchodzą do średniej.
+        var current = GradeElement("Matematyka", "5+", "2026-11-05", "kartkówka", "5");
+        var mail = Mail(current,
+            GradeElement("Matematyka", "6", "2026-09-17", "praca na lekcji", "3"), GradeElement("Matematyka", "6", "2026-09-28", "kartkówka", "5"),
+            GradeElement("Matematyka", "+", "2026-10-01", "aktywność", "0", counts: false), GradeElement("Matematyka", "5-", "2026-10-12", "kartkówka", "5"),
+            GradeElement("Matematyka", "6", "2026-10-15", "aktywność", "2"), GradeElement("Matematyka", "6", "2026-10-19", "kartkówka", "5"),
+            GradeElement("Matematyka", "5+", "2026-10-22", "Sprawdzian", "10"), current);
+
+        var html = mail.HtmlBody!;
+        var foot = Between(html, "<tfoot>", "</tfoot>");
+        var cells = System.Text.RegularExpressions.Regex.Matches(foot, @"<td[^>]*>([^<]*)</td>").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(["Średnia ważona", "5,61", "przed nową oceną 5,63"], cells);
+        Assert.Contains("<td colspan=\"2\"", foot); // opis zajmuje kolumny „Kategoria” i „Waga”
+        Assert.True(html.IndexOf("</tbody>", StringComparison.Ordinal) < html.IndexOf("<tfoot>", StringComparison.Ordinal));
+        Assert.True(html.IndexOf("</tfoot>", StringComparison.Ordinal) < html.IndexOf("Widoczne na koncie", StringComparison.Ordinal));
+
+        var lines = mail.Body.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var average = lines.IndexOf("Średnia ważona: 5,61 (przed nową oceną 5,63)");
+        Assert.True(average > lines.FindIndex(l => l.StartsWith("2026-09-17", StringComparison.Ordinal)), "średnia pod ostatnią oceną");
+        Assert.True(average < lines.IndexOf("Widoczne na koncie: rodzica i ucznia"));
+    }
+
+    [Theory]
+    [InlineData("+", "0", false, "5,00", "bez zmian, nowa ocena poza średnią")]
+    [InlineData("np", "1", true, "5,00", "bez zmian, nowa ocena poza średnią")]
+    [InlineData("3", "1", true, "4,50", "przed nową oceną 5,00")]
+    public void AverageNoteSaysWhatTheNewGradeChanged(string mark, string weight, bool counts, string average, string note)
+    {
+        var current = GradeElement("Fizyka", mark, "2026-11-12", "Kartkówka", weight, counts);
+
+        var mail = Mail(current, GradeElement("Fizyka", "5", "2026-10-01", "Sprawdzian", "3"), current);
+
+        Assert.Contains($"Średnia ważona: {average} ({note})", mail.Body);
+        Assert.Contains($">{average}</td>", Between(mail.HtmlBody!, "<tfoot>", "</tfoot>"));
+    }
+
+    [Fact]
+    public void FirstGradeInTheAverageAndNoGradesInTheAverageHaveTheirOwnNotes()
+    {
+        var first = GradeElement("Fizyka", "4+", "2026-11-12", "Kartkówka", "2");
+        var plusOnly = GradeElement("Fizyka", "+", "2026-11-12", "Aktywność", "0", counts: false);
+
+        var firstMail = Mail(first, GradeElement("Fizyka", "+", "2026-10-01", "Aktywność", "0", counts: false), first);
+        var plusMail = Mail(plusOnly);
+
+        Assert.Contains("Średnia ważona: 4,50 (pierwsza ocena liczona do średniej)", firstMail.Body);
+        Assert.Contains("Średnia ważona: - (brak ocen liczonych do średniej)", plusMail.Body);
+        Assert.Contains(">-</td>", Between(plusMail.HtmlBody!, "<tfoot>", "</tfoot>"));
+    }
+
+    [Fact]
+    public void GradeAndWeightColumnsAreCenteredAndEveryCellIsMiddleAligned()
+    {
+        var mail = Mail(GradeElement("Matematyka", "5", "2026-11-12", "Sprawdzian domowy z długą kategorią", "3"),
+            GradeElement("Matematyka", "+", "2026-10-01", "Aktywność", "0", counts: false));
+        var table = Between(mail.HtmlBody!, "<table", "</table>");
+
+        var heads = System.Text.RegularExpressions.Regex.Matches(table, @"<th [^>]*style=""([^""]*)""[^>]*>([^<]*)</th>")
+            .ToDictionary(m => m.Groups[2].Value, m => m.Groups[1].Value);
+        Assert.Contains("text-align:center;", heads["Ocena"]);
+        Assert.Contains("text-align:center;", heads["Waga"]);
+        Assert.Contains("text-align:left;", heads["Data"]);
+        Assert.Contains("text-align:left;", heads["Kategoria"]);
+
+        var rows = System.Text.RegularExpressions.Regex.Matches(Between(table, "<tbody>", "</tbody>"), "<tr>(.*?)</tr>");
+        Assert.Equal(2, rows.Count);
+        foreach (System.Text.RegularExpressions.Match row in rows)
+        {
+            var aligns = System.Text.RegularExpressions.Regex.Matches(row.Value, @"text-align:(\w+);").Select(m => m.Groups[1].Value);
+            Assert.Equal(["left", "center", "left", "center"], aligns);
+        }
+        var cells = System.Text.RegularExpressions.Regex.Matches(table, @"<t[hd] [^>]*style=""([^""]*)""").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(4 + 2 * 4 + 3, cells.Count);
+        Assert.All(cells, style => Assert.Contains("vertical-align:middle;", style));
+        Assert.DoesNotContain("vertical-align:top", table);
     }
 
     [Fact]
@@ -366,6 +453,13 @@ public sealed class GradeMailTests
     private ElementEntity GradeElement(string subject, string mark, string date, string category = "Sprawdzian", string weight = "3",
         bool counts = true, DateTime? firstSeen = null) => GradeElements.Create(subject, mark, date, category, weight, counts,
         firstSeen ?? _clock.UtcNow.UtcDateTime);
+
+    private static string Between(string text, string start, string end)
+    {
+        var from = text.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(from >= 0, $"Brak „{start}”");
+        return text[from..(text.IndexOf(end, from, StringComparison.Ordinal) + end.Length)];
+    }
 
     private static void AssertInOrder(string text, params string[] parts)
     {
