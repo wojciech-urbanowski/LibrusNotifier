@@ -1,5 +1,6 @@
 using LibrusNotifier.Calendar;
 using LibrusNotifier.Data;
+using LibrusNotifier.Diagnostics;
 using LibrusNotifier.Librus;
 using LibrusNotifier.Logging;
 using LibrusNotifier.Mail;
@@ -39,12 +40,14 @@ public static class DigestSchedule
 /// („Odprawa poranna”) jej nie ma.
 /// Wysłane zestawienie jest zapisywane w bazie (<see cref="DigestLogEntity"/>), więc restart aplikacji nie powoduje ponownej wysyłki,
 /// a w nowo założonej bazie (bez wpisów) każde zestawienie, którego termin już minął, jest należne.
+/// Z <paramref name="diagnostics"/> zestawienie ma pod stopką blok „Diagnostyka”.
 /// Zestawienie, którego termin minął przed startem aplikacji, wychodzi po pierwszym pingu (kolejność pilnuje <see cref="Scheduling.PingLoop"/>)
 /// bez limitu opóźnienia; poranne tylko do 15:00 (<see cref="DigestSchedule.IsSuperseded"/>). Dopóki z konta grupy nie pobrano
 /// terminarza ani razu (nowa baza, nieudany pierwszy ping), zestawienie czeka, żeby nie obwieścić „brak zdarzeń” bez danych.
 /// </summary>
 public sealed class DigestService(IMailSender sender, IReadOnlyList<string> parentRecipients, IReadOnlyList<string> studentRecipients,
-    Func<NotifierDbContext> dbFactory, SchoolCalendar calendar, Clock clock, IAppLog log, AdminReporter admin, DailyStats stats)
+    Func<NotifierDbContext> dbFactory, SchoolCalendar calendar, Clock clock, IAppLog log, AdminReporter admin, DailyStats stats,
+    DiagnosticsCollector? diagnostics = null)
 {
     private readonly HashSet<(DateOnly Day, DigestKind Kind, RecipientGroup Group)> _resolved = [];
     private readonly Dictionary<(DateOnly Day, DigestKind Kind, RecipientGroup Group), DateTime> _retryAt = [];
@@ -125,7 +128,8 @@ public sealed class DigestService(IMailSender sender, IReadOnlyList<string> pare
             }
 
             var gradeTable = kind == DigestKind.Afternoon ? GradeTable.Build(grades, baselines, group, today) : null;
-            var mail = DigestMailTemplates.Build(digest, recipients, clock, calendar, DataAsOf(baselines), gradeTable);
+            var snapshot = diagnostics is null ? null : await diagnostics.CaptureAsync(db, sendingNotificationId: null, ct);
+            var mail = DigestMailTemplates.Build(digest, recipients, clock, calendar, DataAsOf(baselines), gradeTable, snapshot);
             try
             {
                 await sender.SendAsync(mail, ct);

@@ -1,6 +1,7 @@
 using System.Text;
 using LibrusNotifier.Calendar;
 using LibrusNotifier.Data;
+using LibrusNotifier.Diagnostics;
 using LibrusNotifier.Digest;
 using LibrusNotifier.Librus;
 using LibrusNotifier.Processing;
@@ -35,8 +36,9 @@ public static partial class MailTemplates
 
     /// <param name="calendar">Kalendarz szkolny do pogrubiania dat po dniach wolnych; bez niego liczą się tylko weekendy i święta.</param>
     /// <param name="change">Nowy element, zmiana terminu albo usunięcie; domyślnie nowy element bez raportu ocen.</param>
+    /// <param name="diagnostics">Stan techniczny do linii „Stan techniczny: …” na końcu stopki; <c>null</c> - bez niej.</param>
     public static OutgoingMail ForElement(ElementEntity element, IReadOnlyList<string> to, Clock clock, SchoolCalendar? calendar = null,
-        ElementChange? change = null)
+        ElementChange? change = null, DiagnosticsSnapshot? diagnostics = null)
     {
         var actual = change ?? new NewElement();
         var elementFields = FieldJson.Deserialize(element.DataJson);
@@ -54,7 +56,7 @@ public static partial class MailTemplates
         var report = element.Type == ElementTypes.Grade && actual is NewElement { SubjectGrades: { } subjectGrades }
             ? GradeReport.Build(element, subjectGrades)
             : null;
-        return Build(element, to, dates, clock, lead, elementFields, details, subject, actual, report);
+        return Build(element, to, dates, clock, lead, elementFields, details, subject, actual, report, diagnostics);
     }
 
     private static IEnumerable<string> NewParts(ElementEntity element, Func<string, string> F) =>
@@ -76,7 +78,8 @@ public static partial class MailTemplates
     /// <param name="lead">Pola na początku maila o zmianie terminu lub usunięciu (<see cref="LeadFields"/>).</param>
     /// <param name="elementFields">Pola samego elementu.</param>
     private static OutgoingMail Build(ElementEntity element, IReadOnlyList<string> to, DateAnnotator dates, Clock clock, IReadOnlyList<Field> lead,
-        IReadOnlyList<Field> elementFields, IReadOnlyList<Field> details, string subject, ElementChange change, GradeReport? report)
+        IReadOnlyList<Field> elementFields, IReadOnlyList<Field> details, string subject, ElementChange change, GradeReport? report,
+        DiagnosticsSnapshot? diagnostics)
     {
         var detectedUtc = change switch
         {
@@ -113,11 +116,13 @@ public static partial class MailTemplates
             .AppendLine()
             .AppendLine("-- ")
             .AppendLine(FooterText);
+        if (diagnostics is not null) body.AppendLine(DiagnosticsFooter.StatusLineText(diagnostics));
 
         // Opisy dat wchodzą do tematu przed ewentualnym skróceniem, które dotyka tekstu przed datą, a nie opisu.
         var subjectLine = CleanSubject(dates.PlainFitting(NormalizeSubject(subject), MaxSubjectLength));
         return new OutgoingMail(to, subjectLine, body.ToString(),
-            BuildHtml(subjectLine, typeName, lead, elementFields, extra, note, visibility, detected, dates, MarkStyleFor(element.Type), report, element.Type));
+            BuildHtml(subjectLine, typeName, lead, elementFields, extra, note, visibility, detected, dates, MarkStyleFor(element.Type), report, element.Type,
+                diagnostics));
     }
 
     /// <summary>Pola na początku maila o zmianie terminu lub usunięciu (przed polami samego elementu).</summary>
