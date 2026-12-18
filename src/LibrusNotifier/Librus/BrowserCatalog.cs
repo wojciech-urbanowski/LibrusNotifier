@@ -22,13 +22,13 @@ namespace LibrusNotifier.Librus;
 public static class BrowserCatalog
 {
     /// <summary>Dzień, w którym listy wersji porównano z oficjalnymi źródłami (Mozilla, Google, Microsoft, Apple).</summary>
-    public static readonly DateOnly VerifiedOn = new(2026, 11, 13);
+    public static readonly DateOnly VerifiedOn = new(2026, 12, 18);
 
     /// <summary>Po tylu dniach od weryfikacji lista powinna zostać odświeżona przy najbliższej pracy nad programem.</summary>
-    public const int RefreshAfterDays = 60;
+    public const int RefreshAfterDays = 30;
 
     /// <summary>Po tylu dniach od weryfikacji start programu ostrzega w logu, że lista jest przestarzała.</summary>
-    public const int StaleAfterDays = 120;
+    public const int StaleAfterDays = 60;
 
     private enum Platform { Windows, MacOs, Linux }
 
@@ -37,25 +37,25 @@ public static class BrowserCatalog
     private sealed record Family(string Name, int Weight, Weighted<Platform>[] Platforms, Weighted<string>[] Versions,
         Func<Platform, string, BrowserProfile> Build);
 
-    // Stan na VerifiedOn: Chrome stable 157, Edge stable 157, Firefox 160 (ESR 153), Safari 27.2 (macOS 27.2, 26 i Sequoia)
+    // Stan na VerifiedOn: Chrome stable 159, Edge stable 159, Firefox 162 (ESR 153), Safari 27.3 (macOS 27.3, 26 i Sequoia)
     // oraz 26.6 (Sonoma). Wagi: najnowsza wersja najczęstsza, starsze coraz rzadsze.
     private static readonly Family[] Families =
     [
         new("Chrome", 55,
             [new(Platform.Windows, 70), new(Platform.MacOs, 18), new(Platform.Linux, 12)],
-            [new("157", 4), new("156", 3), new("155", 2), new("154", 1)],
+            [new("159", 4), new("158", 3), new("157", 2), new("156", 1)],
             (platform, version) => Chromium("Chrome", version, platform, "Google Chrome", "")),
         new("Edge", 15,
             [new(Platform.Windows, 100)],
-            [new("157", 4), new("156", 3), new("155", 2)],
+            [new("159", 4), new("158", 3), new("157", 2)],
             (platform, version) => Chromium("Edge", version, platform, "Microsoft Edge", $" Edg/{version}.0.0.0")),
         new("Firefox", 20,
             [new(Platform.Windows, 65), new(Platform.MacOs, 15), new(Platform.Linux, 20)],
-            [new("160", 4), new("159", 3), new("158", 2), new("153", 1)], // 153 to bieżące ESR
+            [new("162", 4), new("161", 3), new("160", 2), new("153", 1)], // 153 to bieżące ESR
             Firefox),
         new("Safari", 10,
             [new(Platform.MacOs, 100)],
-            [new("27.2", 4), new("27.0", 2), new("26.6", 1)],
+            [new("27.3", 4), new("27.2", 2), new("26.6", 1)],
             Safari)
     ];
 
