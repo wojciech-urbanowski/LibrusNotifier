@@ -4,7 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>LibrusNotifier</RootNamespace>
     <AssemblyName>LibrusNotifier</AssemblyName>
-    <Version>0.4.8</Version>
+    <Version>0.4.9</Version>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <!-- Bez zależności od ICU (np. na Raspberry Pi OS Lite). Strefa czasowa: tzdata (Linux) lub rejestr (Windows). -->
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseLocalLibrusApixNet)' != 'true'">
-    <PackageReference Include="LibrusApixNet" Version="1.6.3" />
+    <PackageReference Include="LibrusApixNet" Version="1.6.4" />
   </ItemGroup>
 
   <ItemGroup>
