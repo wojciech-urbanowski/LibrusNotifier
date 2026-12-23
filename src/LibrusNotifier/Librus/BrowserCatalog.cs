@@ -22,7 +22,7 @@ namespace LibrusNotifier.Librus;
 public static class BrowserCatalog
 {
     /// <summary>Dzień, w którym listy wersji porównano z oficjalnymi źródłami (Mozilla, Google, Microsoft, Apple).</summary>
-    public static readonly DateOnly VerifiedOn = new(2026, 12, 18);
+    public static readonly DateOnly VerifiedOn = new(2026, 12, 23);
 
     /// <summary>Po tylu dniach od weryfikacji lista powinna zostać odświeżona przy najbliższej pracy nad programem.</summary>
     public const int RefreshAfterDays = 30;
